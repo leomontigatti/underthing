@@ -43,23 +43,24 @@ on the page, and `check:todos` lists them.
 
 ## Deploy
 
-**Only with the owner's explicit go-ahead.** Nothing here has been deployed.
+Live at <https://underthing.dev>: Worker `underthing-site`, with
+`underthing.dev` attached as its custom domain in `wrangler.jsonc`. Every
+deploy needs the owner's go-ahead in the thread.
 
 1. `pnpm exec wrangler login` (once per machine).
 2. `pnpm run deploy`: builds, refuses to continue while a TODO marker is left,
-   then `wrangler deploy` creates or updates the Worker `underthing-site`,
-   reachable at its `*.workers.dev` URL.
-3. Attach the custom domain, as its own go-ahead: in the Cloudflare dashboard,
-   Workers & Pages → `underthing-site` → Settings → Domains & Routes → Add →
-   Custom domain → `underthing.dev` (and `www.underthing.dev` if wanted).
-   Cloudflare creates the DNS record and certificate. Or add
-   `"routes": [{ "pattern": "underthing.dev", "custom_domain": true }]` to
-   `wrangler.jsonc` and deploy again.
-   - The zone already holds `panel.underthing.dev` (DNS only, pointing at the
-     Coolify server). Never touch that record.
-   - Before any DNS or domain change, read `~/.t3/projects/infra/README.md` and
-     `AGENTS.md`.
-4. Check `https://underthing.dev/privacidad` and the other pages load over HTTPS.
+   then `wrangler deploy`.
+3. Check the pages load over HTTPS.
+
+The zone also holds `panel.underthing.dev` (DNS only, pointing at the Coolify
+server): never touch that record. Before any DNS or domain change, read
+`~/.t3/projects/infra/README.md` and `AGENTS.md`.
+
+### Email
+
+`hola@underthing.dev` is forwarded to the owner's inbox by Cloudflare Email
+Routing (Cloudflare dashboard → underthing.dev → Email → Email Routing). Its
+MX, SPF and DKIM records at the apex belong to Email Routing.
 
 ## Before Meta verification
 

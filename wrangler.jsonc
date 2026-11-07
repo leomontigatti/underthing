@@ -1,7 +1,8 @@
 // Cloudflare Worker that only serves the static build in ./dist.
 // No Worker script: every request is answered from the assets.
-// The custom domain (underthing.dev) is NOT configured here on purpose:
-// it is attached only with the owner's go-ahead (see README.md).
+// underthing.dev is attached as the Worker's custom domain (Cloudflare manages
+// its DNS record and certificate). Other names in the zone, such as
+// panel.underthing.dev, are not this Worker's: never add them here.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "underthing-site",
@@ -11,5 +12,6 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
+  "routes": [{ "pattern": "underthing.dev", "custom_domain": true }],
   "workers_dev": true
 }
