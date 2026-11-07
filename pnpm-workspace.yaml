@@ -1,0 +1,9 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+
+# A published version has to sit in the registry for three days before this
+# repo resolves it: most npm supply-chain compromises are caught and
+# unpublished inside that window.
+minimumReleaseAge: 4320
