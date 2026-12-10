@@ -499,11 +499,7 @@ export class WhatsappConnection extends DurableObject {
    * connection fails, its token is dropped, and the product is told, from the
    * outbox, since no webhook call carries it.
    */
-  removedByDeauthorize(
-    customer: Customer,
-    metaUserId: string,
-    issuedAt: number | null,
-  ): Promise<void> {
+  removedByDeauthorize(customer: Customer, metaUserId: string, issuedAt: number): Promise<void> {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
       const row = this.#row();
@@ -511,7 +507,8 @@ export class WhatsappConnection extends DurableObject {
       const ours =
         row !== null &&
         row.meta_user_id === metaUserId &&
-        (issuedAt === null || issuedAt + 1000 > row.connected_at); // Meta signs in whole seconds.
+        // Meta signs in whole seconds: a connection made in the second it signed is kept.
+        issuedAt > row.connected_at;
       if (!ours || row.access_token === null) {
         // Told already: the alarm is set again, in case setting it failed the first time.
         await this.#scheduleAlarm();

@@ -43,7 +43,8 @@ async function signedRequest(payload: unknown, secret = appSecret) {
   return `${base64Url(new Uint8Array(signature))}.${encodedPayload}`;
 }
 
-const nowSeconds = () => Math.floor(Date.now() / 1000);
+/** A time Meta signs at after the tests' connections were made: the next whole second. */
+const nowSeconds = () => Math.floor(Date.now() / 1000) + 1;
 
 function deauthorize(signed: string) {
   return exports.default.fetch(
@@ -174,5 +175,23 @@ describe("the deauthorize callback's edges", () => {
     const response = await exports.default.fetch("https://channel.test/meta/deauthorize");
 
     expect(response.status).toBe(405);
+  });
+});
+
+describe("the deauthorize callback's time", () => {
+  it("keeps a connection when Meta says not when it signed, or signed in the second it was made", async () => {
+    const userId = freshId();
+    const customerId = await connectedBy(userId);
+    const sameSecond = Math.floor(Date.now() / 1000);
+
+    await deauthorize(await signedRequest({ algorithm: "HMAC-SHA256", user_id: userId }));
+    await deauthorize(
+      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: "soon", user_id: userId }),
+    );
+    await deauthorize(
+      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: sameSecond, user_id: userId }),
+    );
+
+    expect((await channel.connection(customerId))?.state).toBe("connected");
   });
 });

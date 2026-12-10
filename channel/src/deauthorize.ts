@@ -36,7 +36,12 @@ export async function handleDeauthorize(request: Request, env: Cloudflare.Env): 
     log.warn("deauthorize", "a signed request named no user");
     return new Response(null, { status: 200 });
   }
-  const issuedAt = typeof payload.issued_at === "number" ? payload.issued_at * 1000 : null;
+  // When Meta signed it: without it, a connection made since could not be told from one made before.
+  const issuedAt = payload.issued_at;
+  if (typeof issuedAt !== "number" || !Number.isSafeInteger(issuedAt) || issuedAt <= 0) {
+    log.warn("deauthorize", "a signed request said not when it was signed");
+    return new Response(null, { status: 200 });
+  }
   const customers = await directoryOf(env).customersOfMetaUser(userId);
   if (customers.length === 0) {
     log.warn("deauthorize", "no connection was made by the user who removed the app");
@@ -44,7 +49,7 @@ export async function handleDeauthorize(request: Request, env: Cloudflare.Env): 
   // Each on its own: one connection that fails does not keep the others from being told.
   const results = await Promise.allSettled(
     customers.map((customer) =>
-      connectionOf(env, customer).removedByDeauthorize(customer, userId, issuedAt),
+      connectionOf(env, customer).removedByDeauthorize(customer, userId, issuedAt * 1000),
     ),
   );
   let failed = 0;
