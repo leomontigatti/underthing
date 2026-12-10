@@ -179,19 +179,30 @@ describe("the deauthorize callback's edges", () => {
 });
 
 describe("the deauthorize callback's time", () => {
-  it("keeps a connection when Meta says not when it signed, or signed in the second it was made", async () => {
+  it("keeps a connection when Meta says not when it signed, says it in fractions, or signed in the second it was made", async () => {
     const userId = freshId();
     const customerId = await connectedBy(userId);
-    const sameSecond = Math.floor(Date.now() / 1000);
+    const connectedAt = (await channel.connection(customerId))?.connectedAt ?? 0;
+    const sameSecond = Math.floor(connectedAt / 1000);
 
-    await deauthorize(await signedRequest({ algorithm: "HMAC-SHA256", user_id: userId }));
-    await deauthorize(
-      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: "soon", user_id: userId }),
-    );
-    await deauthorize(
-      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: sameSecond, user_id: userId }),
-    );
+    const responses = [
+      await deauthorize(await signedRequest({ algorithm: "HMAC-SHA256", user_id: userId })),
+      await deauthorize(
+        await signedRequest({ algorithm: "HMAC-SHA256", issued_at: "soon", user_id: userId }),
+      ),
+      await deauthorize(
+        await signedRequest({
+          algorithm: "HMAC-SHA256",
+          issued_at: sameSecond + 60.5,
+          user_id: userId,
+        }),
+      ),
+      await deauthorize(
+        await signedRequest({ algorithm: "HMAC-SHA256", issued_at: sameSecond, user_id: userId }),
+      ),
+    ];
 
+    expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200]);
     expect((await channel.connection(customerId))?.state).toBe("connected");
   });
 });
