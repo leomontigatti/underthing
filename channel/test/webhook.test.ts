@@ -1026,6 +1026,40 @@ describe("edge cases, third round", () => {
 
     expect(response.status).toBe(200);
     expect(deliveredTo(connection.customerId)[0]?.events).toHaveLength(150_000);
+  }, 60_000);
+
+  it("reads a restriction list longer than a call's arguments", async () => {
+    const connection = await connectInDirectory();
+    const restriction_info = Array.from({ length: 200_000 }, (_, index) => ({
+      restriction_type: "RESTRICTED_BIZ_INITIATED_MESSAGING",
+      expiration: 1765000000 + index,
+    }));
+
+    const response = await postWebhook(
+      webhookOf({
+        account: connection.businessAccountId,
+        field: "account_update",
+        value: { event: "ACCOUNT_RESTRICTION", restriction_info },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+      { kind: "restricted", until: 1_765_199_999_000 },
+    ]);
+  }, 60_000);
+
+  it("drops a body nested far deeper than Meta's without failing", async () => {
+    const connection = await connectInDirectory();
+    const deep = "[".repeat(200_000) + "]".repeat(200_000);
+    const body = JSON.stringify(
+      webhookOf(numberChange(connection, "messages", { messages: [textMessage("wamid.D", "hola")] })),
+    ).replace('"hola"', deep);
+
+    const response = await postWebhook(body);
+
+    expect(response.status).toBe(200);
+    expect(deliveredTo(connection.customerId)).toEqual([]);
   });
 
   it("rejects an edit nested in an edit, and a fractional timestamp", async () => {
@@ -1037,7 +1071,10 @@ describe("edge cases, third round", () => {
       type: "edit",
       edit: {
         original_message_id: "wamid.O",
-        message: { type: "edit", edit: { original_message_id: "x", message: { type: "edit" } } },
+        message: {
+          type: "edit",
+          edit: { original_message_id: "x", message: { type: "text", text: { body: "hola" } } },
+        },
       },
     };
 

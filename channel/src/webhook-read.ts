@@ -605,9 +605,15 @@ function accountEventOf(update: z.infer<typeof metaAccountUpdate>): Read | null 
         return null;
       }
       const expirations = held.map((restriction) => restriction.expiration);
-      const until = expirations.every((expiration) => expiration !== undefined)
-        ? Math.max(...expirations)
-        : null;
+      // A loop, not `Math.max(...)`: the list can be longer than a call's arguments.
+      let until: number | null = null;
+      for (const expiration of expirations) {
+        if (expiration === undefined) {
+          until = null;
+          break;
+        }
+        until = Math.max(until ?? expiration, expiration);
+      }
       return { kind: "restricted", until };
     }
     case "DISABLED_UPDATE":
@@ -774,12 +780,45 @@ function keepTemplateIdDigits(key: string, value: unknown, context?: { source?: 
     : value;
 }
 
+const maxNesting = 64;
+
+/** How deep `body`'s arrays and objects go, counted without recursion and outside strings. */
+function nestingOf(body: string): number {
+  let depth = 0;
+  let deepest = 0;
+  let inString = false;
+  for (let index = 0; index < body.length; index++) {
+    const char = body[index];
+    if (inString) {
+      if (char === "\\") {
+        index++;
+      } else if (char === '"') {
+        inString = false;
+      }
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === "{" || char === "[") {
+      depth++;
+      deepest = Math.max(deepest, depth);
+    } else if (char === "}" || char === "]") {
+      depth--;
+    }
+  }
+  return deepest;
+}
+
 /**
  * A signed webhook body's changes, each with its events in Meta's order and
  * where they go; `null` when the body is not Meta's webhook at all. An entry
  * that does not read is one rejected element with no route.
  */
 export async function readWebhook(body: string): Promise<ReadChange[] | null> {
+  // Meta's webhook is a handful of levels deep. A body nested far deeper could
+  // exhaust the stack when its elements are written back as text, so it is not
+  // read at all.
+  if (nestingOf(body) > maxNesting) {
+    return null;
+  }
   let json: unknown;
   try {
     json = JSON.parse(body, keepTemplateIdDigits);
