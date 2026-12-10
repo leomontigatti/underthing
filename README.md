@@ -42,7 +42,8 @@ tests.
 `core.hooksPath`). gitleaks reads `.gitleaks.toml`; install it from its
 [releases](https://github.com/gitleaks/gitleaks/releases) into `~/.local/bin`.
 Dependabot bumps only the Actions pins; the npm packages and the hand-pinned
-tools are moved by hand until the weekly dependency update exists.
+tools move by [docs/dependency-updates.md](docs/dependency-updates.md), a weekly
+T3 task once the owner schedules it.
 
 ## The site
 
