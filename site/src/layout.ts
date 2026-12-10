@@ -23,7 +23,6 @@ const labels = {
 
 const url = (path: string) => new URL(path, SITE_URL).href;
 
-/** `page` as a whole document: head, header and footer around its body, with the site's CSS inlined. */
 export function layout(page: Page, css: string): string {
   const { lang, route, title, description, body } = page;
   const other: Lang = lang === "es" ? "en" : "es";

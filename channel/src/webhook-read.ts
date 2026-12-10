@@ -47,7 +47,6 @@ const metaWebhook = z.object({
 const metaEntry = z.looseObject({ id: z.string().optional(), changes: z.array(z.unknown()) });
 
 const metaChange = z.looseObject({ field: z.string(), value: z.looseObject({}) });
-/** A change's `value`: an object, each field read by the change's reader. */
 type ChangeValue = z.infer<typeof metaChange>["value"];
 
 /** The number a change is for, read on its own, so a change that does not read still routes. */
@@ -69,7 +68,6 @@ const metaContact = z.looseObject({
     .optional(),
 });
 
-/** What every message object carries: its type, and what reads as its text. */
 const messageBody = z.looseObject({
   type: z.string(),
   text: z.looseObject({ body: z.string() }).optional(),
@@ -149,7 +147,6 @@ const metaHistoryErrors = z.looseObject({
   errors: z.array(z.looseObject({ code: z.number() })).min(1),
 });
 
-/** The code of the error Meta sends when the business declined to share its history. */
 const historyDeclinedCode = 2593109;
 
 const metaStateSync = z.looseObject({
@@ -689,7 +686,6 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
           out.push(rejected(field, value, ["restriction_info"]));
         }
       } else if (update) {
-        // An event the channel does not read yet reaches the product unread.
         out.push(rejected(field, value, ["event"]));
       }
       return;
@@ -709,7 +705,6 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
       return;
     }
     default:
-      // A field the channel does not read yet.
       out.push(rejected(field, value, ["field"]));
   }
 }
@@ -733,7 +728,6 @@ function routeOf(raw: unknown, accountId: string | undefined): Route | null {
   return account === undefined ? null : { account };
 }
 
-/** A change's route and what was read of it. */
 interface ReadOne {
   route: Route | null;
   read: Read[];

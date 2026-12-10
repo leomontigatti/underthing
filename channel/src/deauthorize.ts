@@ -11,12 +11,10 @@ import { secretOf, signedRequestPayload } from "./secrets.ts";
 // webhook call carries it. The user is matched by the id `debug_token` gave
 // for the signup's token (`connection.ts`).
 
-/** Serves `/meta/deauthorize`. */
 export async function handleDeauthorize(request: Request, env: Cloudflare.Env): Promise<Response> {
   if (request.method !== "POST") {
     return new Response(null, { status: 405 });
   }
-  // A secret the store lacks throws, a 500.
   const appSecret = await secretOf(env.META_APP_SECRET, "META_APP_SECRET");
   let signedRequest: string | null;
   try {
@@ -45,7 +43,6 @@ export async function handleDeauthorize(request: Request, env: Cloudflare.Env): 
   if (customers.length === 0) {
     log.warn("deauthorize", "no connection was made by the user who removed the app");
   }
-  // Each on its own: one connection that fails does not keep the others from being told.
   const results = await Promise.allSettled(
     customers.map((customer) =>
       connectionOf(env, customer).removedByDeauthorize(customer, userId, issuedAt * 1000),

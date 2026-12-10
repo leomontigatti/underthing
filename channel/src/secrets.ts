@@ -62,7 +62,7 @@ export async function isSignedByMeta(
 }
 
 function bytesOfBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
-  // Meta sends it unpadded; padding, if any, is dropped.
+  // Meta sends it unpadded.
   const unpadded = text.replace(/=+$/, "");
   if (!/^[A-Za-z0-9_-]+$/.test(unpadded)) {
     return null;

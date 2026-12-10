@@ -1,9 +1,8 @@
 import { LAST_UPDATED, ROUTES, SITE_URL } from "./site.ts";
 
-// Hand-written so each page lists its translation (the slugs differ per
-// language).
 const url = (path: string) => new URL(path, SITE_URL).href;
 
+// Each page lists its translation as an alternate: the slugs differ per language.
 const entries = Object.values(ROUTES).flatMap((paths) =>
   (["es", "en"] as const).map(
     (lang) => `  <url>

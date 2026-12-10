@@ -25,10 +25,7 @@ export function escape(text: string) {
   return text.replace(/[&<>"]/g, (char) => entities.get(char) ?? char);
 }
 
-/**
- * A template of markup. Each value is escaped, except markup another `html`
- * made; `false`, `null` and `undefined` write nothing.
- */
+/** Escapes each value except an `Html`; `false`, `null` and `undefined` write nothing. */
 export function html(strings: TemplateStringsArray, ...values: Value[]): Html {
   let markup = strings[0] ?? "";
   values.forEach((value, index) => {
@@ -42,7 +39,6 @@ export function html(strings: TemplateStringsArray, ...values: Value[]): Html {
   return new Html(markup);
 }
 
-/** A page of the site, in one language; `build.ts` wraps its body in the layout. */
 export interface Page {
   lang: Lang;
   route: RouteKey;

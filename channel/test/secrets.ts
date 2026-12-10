@@ -7,7 +7,6 @@ import { beforeAll } from "vitest";
 export const secretValues = {
   META_APP_SECRET: "the-app-secret",
   WHATSAPP_VERIFY_TOKEN: "the-verify-token",
-  // 32 bytes in base64.
   CHANNEL_ENCRYPTION_KEY: btoa("k".repeat(32)),
 };
 
@@ -45,7 +44,6 @@ export async function deleteSecret(name: SecretName): Promise<void> {
   }
 }
 
-/** Sets every secret to its value in `secretValues`. */
 export async function restoreSecrets(): Promise<void> {
   const names: SecretName[] = [
     "META_APP_SECRET",

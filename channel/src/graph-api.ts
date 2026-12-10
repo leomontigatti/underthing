@@ -17,7 +17,6 @@ import * as z from "zod";
 export const graphApiVersion = "v26.0";
 const graph = `https://graph.facebook.com/${graphApiVersion}`;
 
-/** Meta's answer: its JSON body when it accepted, or its error. */
 export type Answer<T = unknown> = { ok: true; body: T } | MetaRefusal;
 
 /** Meta's codes for a token it no longer accepts: expired or invalidated (190), or a user who blocked the app (0). */
@@ -176,7 +175,6 @@ async function fromMediaHost(url: string, token: string, range: string | null): 
   throw new Error("Meta's media host redirected too many times");
 }
 
-/** A template's body with each variable's example, and its quick-reply buttons. */
 function componentsToCreate({ body, examples, buttons }: TemplateDraft) {
   return [
     {
@@ -203,7 +201,6 @@ function componentsToCreate({ body, examples, buttons }: TemplateDraft) {
   ];
 }
 
-/** A message's components: each variable's value, and each button's payload. */
 function componentsToSend({ parameters = [], buttonPayloads = [] }: TemplateMessage) {
   return [
     ...(parameters.length > 0
@@ -290,7 +287,6 @@ export interface MediaStream {
   contentRange: string | null;
 }
 
-/** A number on an account, as Meta lists it. */
 export interface AccountNumber {
   phoneNumberId: string;
   displayNumber: string;
