@@ -15,14 +15,18 @@ export const LEGAL = {
   },
   country: "Argentina",
   // The owner chose not to publish a street address.
-  address: undefined as string | undefined,
 } as const;
 
-export const CONTACT = {
+/** How to reach underthing; a fact left out shows a TODO marker or nothing (`contact.ts`). */
+interface Contact {
+  email?: string;
+  phone?: string;
+}
+
+export const CONTACT: Contact = {
   // Cloudflare Email Routing forwards it to the owner's inbox.
-  email: "hola@underthing.dev" as string | undefined,
+  email: "hola@underthing.dev",
   // The owner chose not to publish a phone number.
-  phone: undefined as string | undefined,
 };
 
 export const LAST_UPDATED = {

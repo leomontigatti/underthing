@@ -21,10 +21,19 @@ with `pnpm --filter <package> <script>`. Install once, at the root.
 This repository is public: never commit a secret, a token, a customer's data or
 anything personal the owner has not published.
 
-Commits go through `.githooks/pre-commit` (gitleaks, then `pnpm check`) and
-PRs through CI (README.md § Checks). Never skip the hook with `--no-verify`;
-fix what it finds. A gitleaks finding that is not a secret is allowlisted in
-`.gitleaks.toml` with a comment, never by rewording the line to dodge the rule.
+Edits, commits and PRs go through the checks in README.md § Checks. Never skip
+the git hook with `--no-verify`; fix what it finds. A gitleaks finding that is
+not a secret is allowlisted in `.gitleaks.toml` with a comment, never by
+rewording the line to dodge the rule. A lint rule is turned off for one line
+only, with `// oxlint-disable-next-line <rule> -- <why>`, never by file.
+
+- Validate any change with `pnpm check` at the root (lint, format, types), then
+  the package's own commands below.
+- A PR title is a conventional commit with an English subject (squash-merged
+  as the subject on `main`). A PR body ends with the `## Review` record its
+  tier needs (`docs/agents/review.md`).
+- Tests on `main` only grow: deleting or weakening one needs the owner's
+  `allow-test-edits` label.
 
 ## The site (`site/`)
 

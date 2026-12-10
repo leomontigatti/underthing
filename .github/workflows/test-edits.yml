@@ -1,0 +1,33 @@
+# Tests on main only grow (scripts/check-test-edits.ts): a PR fails when a test
+# file on `origin/main` is gone, holds fewer cases, or gained a skip, an `only`
+# or a condition. The override is the `allow-test-edits` label, which only the
+# owner adds; `labeled` and `unlabeled` re-run the gate when it changes.
+name: Test edits
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  test-edits:
+    name: test-edits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: fetch origin/main
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+      # Node's builtins only: no install.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: check:test-edits (no test on main deleted or weakened)
+        env:
+          ALLOW_TEST_EDITS: ${{ contains(github.event.pull_request.labels.*.name, 'allow-test-edits') }}
+        run: node scripts/check-test-edits.ts

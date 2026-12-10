@@ -44,10 +44,14 @@ describe("Meta's signature", () => {
     );
     const body = JSON.stringify(payload);
 
+    const [otherSecret, ofOriginal] = await Promise.all([
+      metaSignature(body, "another-secret"),
+      metaSignature(body),
+    ]);
     const statuses = await Promise.all([
       postWebhook(body, null),
-      postWebhook(body, await metaSignature(body, "another-secret")),
-      postWebhook(`${body} `, await metaSignature(body)),
+      postWebhook(body, otherSecret),
+      postWebhook(`${body} `, ofOriginal),
     ]);
 
     expect(statuses.map((response) => response.status)).toEqual([401, 401, 401]);
@@ -570,6 +574,8 @@ describe("coexistence's history", () => {
     const chunk = delivery?.events[0];
     expect(response.status).toBe(200);
     expect(chunk?.kind === "history" && chunk.threads[0]?.messages.length).toBe(5000);
+    // The size and time of a large chunk, read in the test output (channel/README.md).
+    // oxlint-disable-next-line no-console -- a measurement, not a log of the channel's.
     console.log({
       test: "history chunk",
       messages: 5000,
@@ -1053,7 +1059,9 @@ describe("edge cases, third round", () => {
     const connection = await connectInDirectory();
     const deep = "[".repeat(200_000) + "]".repeat(200_000);
     const body = JSON.stringify(
-      webhookOf(numberChange(connection, "messages", { messages: [textMessage("wamid.D", "hola")] })),
+      webhookOf(
+        numberChange(connection, "messages", { messages: [textMessage("wamid.D", "hola")] }),
+      ),
     ).replace('"hola"', deep);
 
     const response = await postWebhook(body);

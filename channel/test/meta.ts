@@ -79,11 +79,7 @@ export function webhookOf(...changes: { account: string; field: string; value: u
 }
 
 /** A change about `connection`'s number, in `field`, with `value`'s lists. */
-export function numberChange(
-  connection: TestConnection,
-  field: string,
-  value: Record<string, unknown>,
-) {
+export function numberChange(connection: TestConnection, field: string, value: object) {
   return {
     account: connection.businessAccountId,
     field,

@@ -8,8 +8,7 @@ export const page: Page = {
   lang: "en",
   route: "privacy",
   title: "Privacy policy",
-  description:
-    "How underthing processes personal data in its app for health practices.",
+  description: "How underthing processes personal data in its app for health practices.",
   body: html`
   <h1>Privacy policy</h1>
   <p class="muted">Last updated: <time datetime="${LAST_UPDATED.iso}">${LAST_UPDATED.en}</time></p>

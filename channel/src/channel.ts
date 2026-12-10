@@ -37,7 +37,8 @@ export class WhatsappChannel
 {
   /** The product's customer, refused unless the binding names a product the channel serves, in this contract's version. */
   #customer(customerId: string): Customer {
-    const props = this.ctx.props as Partial<ChannelProps> | undefined;
+    // What the binding's props say, unchecked: a binding is configuration, not code.
+    const props: Partial<ChannelProps> | undefined = this.ctx.props;
     const product = props?.product;
     if (typeof product !== "string" || !productBinding(this.env, product)) {
       throw new Error("The binding's props name no product the channel serves");

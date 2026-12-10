@@ -449,7 +449,10 @@ export class WhatsappConnection extends DurableObject {
    * delivered: a removal fails it and drops its token, an offboarding holds it
    * until it reconnects, and a new limit is kept.
    */
-  noteEvents(customer: Customer, notes: { route: Route; events: ChannelEvent[] }[]): Promise<void> {
+  noteEvents(
+    customer: Customer,
+    notes: { route: Route; events: ConnectionEvent[] }[],
+  ): Promise<void> {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
       for (const { route, events } of notes) {
@@ -459,7 +462,7 @@ export class WhatsappConnection extends DurableObject {
   }
 
   /** One change's events, only for the connection the change was about: a signup may have replaced it. */
-  #note(route: Route, events: ChannelEvent[]) {
+  #note(route: Route, events: ConnectionEvent[]) {
     const row = this.#row();
     const ours =
       row !== null &&
@@ -487,8 +490,6 @@ export class WhatsappConnection extends DurableObject {
           break;
         case "messagingLimit":
           this.#sql.exec("UPDATE connection SET messaging_limit = ?", event.limit);
-          break;
-        default:
           break;
       }
     }
@@ -565,14 +566,13 @@ export class WhatsappConnection extends DurableObject {
    * words and the product is told (`tokenRefused`). A refusal of an earlier
    * token, answered late, changes nothing.
    */
-  async #withToken<T extends { ok: boolean }>(
+  async #withToken<T extends { ok: boolean; metaError?: MetaRefusal["metaError"] }>(
     { sealed }: { sealed: string },
     work: () => Promise<T>,
   ): Promise<T> {
     const answer = await work();
-    const refusal = answer as T & Partial<MetaRefusal>;
-    if (!answer.ok && refusal.metaError && refusesToken(refusal.metaError)) {
-      await this.#tokenRefused(sealed, refusal.metaError);
+    if (!answer.ok && answer.metaError && refusesToken(answer.metaError)) {
+      await this.#tokenRefused(sealed, answer.metaError);
     }
     return answer;
   }
@@ -734,6 +734,7 @@ export class WhatsappConnection extends DurableObject {
       if (row.next_at > now) {
         return;
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- the outbox holds only events this object wrote with JSON.stringify.
       const event = JSON.parse(row.event) as ChannelEvent;
       const result = await deliver(this.env, customer, [event]);
       if (result.ok) {
@@ -802,6 +803,23 @@ export class WhatsappConnection extends DurableObject {
       }
     }
   }
+}
+
+/** The events that change the connection itself, noted before they are delivered (`noteEvents`). */
+export type ConnectionEvent = Extract<
+  ChannelEvent,
+  { kind: "partnerRemoved" | "accountOffboarded" | "accountReconnected" | "messagingLimit" }
+>;
+
+const connectionKinds = new Set<string>([
+  "partnerRemoved",
+  "accountOffboarded",
+  "accountReconnected",
+  "messagingLimit",
+] satisfies ConnectionEvent["kind"][]);
+
+export function isConnectionEvent(event: ChannelEvent): event is ConnectionEvent {
+  return connectionKinds.has(event.kind);
 }
 
 /** The customer's connection object. */

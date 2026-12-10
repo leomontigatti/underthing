@@ -41,8 +41,15 @@ const errorAnswer = z.object({
     .nullable()
     .catch(null),
 });
+/** A list's first item read as `entry`; `null` when it is not a list, is empty, or its first item does not read. */
 const firstOf = <T extends z.ZodType>(entry: T) =>
-  z.preprocess((list) => (Array.isArray(list) ? list[0] : null), entry.nullable().catch(null));
+  z.preprocess((list) => {
+    if (!Array.isArray(list)) {
+      return null;
+    }
+    const items: unknown[] = list;
+    return items[0];
+  }, entry.nullable().catch(null));
 const sendAnswer = z.object({
   contacts: firstOf(z.object({ wa_id: text, user_id: text })),
   messages: firstOf(z.object({ id: text })),
@@ -106,7 +113,7 @@ async function call(
   token: string,
   init: { method?: string; body?: unknown; query?: Record<string, string> } = {},
 ): Promise<Answer> {
-  const query = init.query ? `?${new URLSearchParams(init.query)}` : "";
+  const query = init.query ? `?${new URLSearchParams(init.query).toString()}` : "";
   const response = await fetch(`${graph}/${path}${query}`, {
     method: init.method ?? "GET",
     headers: {
@@ -227,11 +234,23 @@ function addressOf(to: Recipient) {
 
 export type Sent = { ok: true; messageId: string; recipient: WhatsappUser | null } | MetaRefusal;
 
+/** What a message says, as the Graph API takes it beside its recipient. */
+type MessageContent =
+  | { type: "text"; text: { body: string; preview_url: boolean } }
+  | {
+      type: "template";
+      template: {
+        name: string;
+        language: { code: string };
+        components?: ReturnType<typeof componentsToSend>;
+      };
+    };
+
 async function sendMessage(
   token: string,
   phoneNumberId: string,
   to: Recipient,
-  content: Record<string, unknown>,
+  content: MessageContent,
 ): Promise<Sent> {
   const answer = await call(`${id(phoneNumberId)}/messages`, token, {
     method: "POST",
@@ -340,7 +359,8 @@ export const graphApi = {
       ok: true,
       body: {
         mimeType,
-        body: response.body as ReadableStream<Uint8Array>,
+        // oxlint-disable-next-line typescript/no-unsafe-assignment -- Workers types a fetched body as `ReadableStream<any>`; its chunks are bytes.
+        body: response.body,
         partial: response.status === 206,
         length: response.headers.get("content-length"),
         acceptRanges: response.headers.get("accept-ranges"),
@@ -388,7 +408,8 @@ export const graphApi = {
   async templateNames(token: string, accountId: string) {
     // Every name, not a `name` filter: Meta does not document how that one matches.
     const query = new URLSearchParams({ fields: "name", limit: "100" });
-    let page: string | undefined = `${graph}/${id(accountId)}/message_templates?${query}`;
+    let page: string | undefined =
+      `${graph}/${id(accountId)}/message_templates?${query.toString()}`;
     const names: string[] = [];
     while (page) {
       const answer = await answerOf(
@@ -419,7 +440,7 @@ export const graphApi = {
   async exchangeCode(appId: string, appSecret: string, code: string) {
     const query = new URLSearchParams({ client_id: appId, client_secret: appSecret, code });
     const answer = await answerOf(
-      await fetch(`${graph}/oauth/access_token?${query}`, {
+      await fetch(`${graph}/oauth/access_token?${query.toString()}`, {
         signal: AbortSignal.timeout(callDeadlineMs),
         redirect: "manual",
       }),

@@ -1,6 +1,7 @@
 import type { ChannelEvent } from "@underthing/contract";
 
-import { connectionOf } from "./connection.ts";
+import { connectionOf, isConnectionEvent } from "./connection.ts";
+import type { ConnectionEvent } from "./connection.ts";
 import { directoryOf } from "./directory.ts";
 import type { Customer } from "./directory.ts";
 import { log } from "./log.ts";
@@ -50,7 +51,7 @@ interface CustomerEvents {
   customer: Customer;
   events: ChannelEvent[];
   /** The events that change the connection, each change's with the route it came by. */
-  notes: { route: Route; events: ChannelEvent[] }[];
+  notes: { route: Route; events: ConnectionEvent[] }[];
 }
 
 /** The call's events by customer, in Meta's order, and how many changes went to no one. */
@@ -73,7 +74,7 @@ async function eventsByCustomer(env: Cloudflare.Env, changes: ReadChange[]) {
     for (const event of change.events) {
       ours.events.push(event);
     }
-    const notes = change.events.filter((event) => connectionKinds.has(event.kind));
+    const notes = change.events.filter(isConnectionEvent);
     if (change.route && notes.length > 0) {
       ours.notes.push({ route: change.route, events: notes });
     }
@@ -81,14 +82,6 @@ async function eventsByCustomer(env: Cloudflare.Env, changes: ReadChange[]) {
   }
   return { byCustomer: [...byCustomer.values()], unrouted };
 }
-
-/** The events that change the connection itself. */
-const connectionKinds = new Set<ChannelEvent["kind"]>([
-  "partnerRemoved",
-  "accountOffboarded",
-  "accountReconnected",
-  "messagingLimit",
-]);
 
 /** Serves `/whatsapp/webhook`. */
 export async function handleWebhook(request: Request, env: Cloudflare.Env): Promise<Response> {

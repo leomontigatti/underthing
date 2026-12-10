@@ -8,8 +8,7 @@ export const page: Page = {
   lang: "es",
   route: "deletion",
   title: "Eliminación de datos",
-  description:
-    "Cómo pedir que se eliminen tus datos de la aplicación de underthing.",
+  description: "Cómo pedir que se eliminen tus datos de la aplicación de underthing.",
   body: html`
   <h1>Cómo pedir que se eliminen tus datos</h1>
   <p class="muted">Última actualización: <time datetime="${LAST_UPDATED.iso}">${LAST_UPDATED.es}</time></p>

@@ -7,9 +7,18 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "check": "pnpm -r --if-present check",
-    "test": "pnpm -r --if-present test",
+    "check": "vp check && pnpm -r --if-present check",
+    "check:fix": "vp check --fix",
+    "lint": "vp lint",
+    "format": "vp fmt",
+    "check:pr-title": "node scripts/check-pr-title.ts",
+    "check:test-edits": "node scripts/check-test-edits.ts",
+    "test": "vp test --run && pnpm -r --if-present test",
     "build": "pnpm -r --if-present build",
     "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "devDependencies": {
+    "@nkzw/oxlint-config": "^4.1.1",
+    "vite-plus": "^1.9.0"
   }
 }

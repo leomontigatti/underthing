@@ -2,14 +2,12 @@ import { env, exports } from "cloudflare:workers";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { WhatsappChannel as WhatsappChannelEntrypoint } from "../src/channel.ts";
 import { connectionOf } from "../src/connection.ts";
 import { fakeMeta, json, signupRoutes } from "./fake-meta.ts";
 import { fakeProduct } from "./fake-product.ts";
 import { appSecret, freshId } from "./meta.ts";
 
-const channel = (env as unknown as Record<string, Service<WhatsappChannelEntrypoint>>)
-  .CHANNEL_AS_FAKE as Service<WhatsappChannelEntrypoint>;
+const channel = env.CHANNEL_AS_FAKE;
 
 let meta: ReturnType<typeof fakeMeta> | null = null;
 
@@ -102,8 +100,9 @@ describe("Meta's deauthorize callback", () => {
     const customerId = await connectedBy(userId);
     const payload = { algorithm: "HMAC-SHA256", user_id: userId };
 
+    const otherSecret = await signedRequest(payload, "another-secret");
     const responses = await Promise.all([
-      deauthorize(await signedRequest(payload, "another-secret")),
+      deauthorize(otherSecret),
       deauthorize(`x.${base64Url(new TextEncoder().encode(JSON.stringify(payload)))}`),
       deauthorize("not-a-signed-request"),
     ]);
@@ -143,9 +142,13 @@ describe("the deauthorize callback's edges", () => {
     const customerId = await connectedBy(userId);
     const good = await signedRequest({ algorithm: "HMAC-SHA256", user_id: userId });
 
+    const [sha1, notAnObject] = await Promise.all([
+      signedRequest({ algorithm: "HMAC-SHA1", user_id: userId }),
+      signedRequest("not an object"),
+    ]);
     const responses = await Promise.all([
-      deauthorize(await signedRequest({ algorithm: "HMAC-SHA1", user_id: userId })),
-      deauthorize(await signedRequest("not an object")),
+      deauthorize(sha1),
+      deauthorize(notAnObject),
       deauthorize(`${good}.extra`),
       deauthorize(`${good.split(".")[0]}.%%%`),
     ]);

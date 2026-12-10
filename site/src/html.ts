@@ -13,16 +13,16 @@ export class Html {
 
 type Value = Html | string | number | false | null | undefined;
 
-const entities: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-};
+const entities = new Map([
+  ["&", "&amp;"],
+  ["<", "&lt;"],
+  [">", "&gt;"],
+  ['"', "&quot;"],
+]);
 
 /** `text` escaped for HTML text and for a double-quoted attribute value. */
 export function escape(text: string) {
-  return text.replace(/[&<>"]/g, (char) => entities[char] ?? char);
+  return text.replace(/[&<>"]/g, (char) => entities.get(char) ?? char);
 }
 
 /**
