@@ -43,6 +43,8 @@ async function signedRequest(payload: unknown, secret = appSecret) {
   return `${base64Url(new Uint8Array(signature))}.${encodedPayload}`;
 }
 
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
 function deauthorize(signed: string) {
   return exports.default.fetch(
     new Request("https://channel.test/meta/deauthorize", {
@@ -77,7 +79,7 @@ describe("Meta's deauthorize callback", () => {
     const bystander = await connectedBy(freshId());
 
     const response = await deauthorize(
-      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: 1765000000, user_id: userId }),
+      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: nowSeconds(), user_id: userId }),
     );
     await runDurableObjectAlarm(connectionOf(env, { product: "fake", customerId }));
     await vi.waitFor(() => expect(fakeProduct.deliveries).toHaveLength(1));
@@ -115,5 +117,62 @@ describe("Meta's deauthorize callback", () => {
     );
 
     expect(response.status).toBe(200);
+  });
+});
+
+describe("the deauthorize callback's edges", () => {
+  it("leaves a connection made after Meta signed the request", async () => {
+    const userId = freshId();
+    const customerId = await connectedBy(userId);
+
+    const response = await deauthorize(
+      await signedRequest({
+        algorithm: "HMAC-SHA256",
+        issued_at: nowSeconds() - 3600,
+        user_id: userId,
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect((await channel.connection(customerId))?.state).toBe("connected");
+  });
+
+  it("refuses a wrong algorithm, a malformed payload and three parts", async () => {
+    const userId = freshId();
+    const customerId = await connectedBy(userId);
+    const good = await signedRequest({ algorithm: "HMAC-SHA256", user_id: userId });
+
+    const responses = await Promise.all([
+      deauthorize(await signedRequest({ algorithm: "HMAC-SHA1", user_id: userId })),
+      deauthorize(await signedRequest("not an object")),
+      deauthorize(`${good}.extra`),
+      deauthorize(`${good.split(".")[0]}.%%%`),
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401]);
+    expect((await channel.connection(customerId))?.state).toBe("connected");
+  });
+
+  it("accepts a padded signature, and answers 200 without acting for a request naming no user", async () => {
+    const userId = freshId();
+    const customerId = await connectedBy(userId);
+    const [signature, payload] = (
+      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: nowSeconds(), user_id: userId })
+    ).split(".");
+    const padded = `${signature}${"=".repeat((4 - ((signature?.length ?? 0) % 4)) % 4)}.${payload}`;
+
+    const noUser = await deauthorize(
+      await signedRequest({ algorithm: "HMAC-SHA256", user_id: 42 }),
+    );
+    const removed = await deauthorize(padded);
+
+    expect([noUser.status, removed.status]).toEqual([200, 200]);
+    expect((await channel.connection(customerId))?.state).toBe("failed");
+  });
+
+  it("answers 405 to a GET", async () => {
+    const response = await exports.default.fetch("https://channel.test/meta/deauthorize");
+
+    expect(response.status).toBe(405);
   });
 });

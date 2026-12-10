@@ -47,10 +47,12 @@ export async function isSignedByMeta(
 }
 
 function bytesOfBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
-  if (!/^[A-Za-z0-9_-]*$/.test(text)) {
+  // Meta sends it unpadded; padding, if any, is dropped.
+  const unpadded = text.replace(/=+$/, "");
+  if (!/^[A-Za-z0-9_-]+$/.test(unpadded)) {
     return null;
   }
-  const base64 = text.replaceAll("-", "+").replaceAll("_", "/");
+  const base64 = unpadded.replaceAll("-", "+").replaceAll("_", "/");
   const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
   try {
     return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
@@ -89,7 +91,9 @@ export async function signedRequestPayload(
   }
   let payload: unknown;
   try {
-    payload = JSON.parse(new TextDecoder().decode(payloadBytes));
+    payload = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(payloadBytes),
+    );
   } catch {
     return null;
   }

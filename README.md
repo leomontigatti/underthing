@@ -106,26 +106,36 @@ The two Workers bind each other, so the order matters (mirana's ADR-0019 §
 Consequences). mirana still runs as the Worker `underthing` at
 app.underthing.dev, which is Meta's webhook callback today.
 
-1. mirana deploys under its own name, `mirana`, at app.rubenssalud.com.ar,
+The channel's directory starts empty: a number reaches a product only once
+it connects through the channel's signup. That is safe while no customer is
+connected (mirana's ADR-0018); a number connected before the move signs up
+again through the channel before Meta's callback moves.
+
+1. mirana deploys under its own name, `mirana`, at its own address,
    exporting its `ChannelProduct` entrypoint, without its binding to the
    channel yet.
-2. Set the channel's secrets (`pnpm exec wrangler secret put <NAME>` in
-   `channel/`): `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (a new random
-   string), `CHANNEL_ENCRYPTION_KEY` (`openssl rand -base64 32`), and the
-   configuration `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID`.
-3. Deploy the channel (`pnpm exec wrangler deploy` in `channel/`). It binds
-   `mirana`, and attaches `channel.underthing.dev` as its custom domain, which
-   creates its DNS record: read `~/.t3/projects/infra/README.md` and
-   `AGENTS.md` first.
-4. mirana adds its binding to `underthing-channel` and redeploys.
-5. In Meta's app dashboard:
+2. Deploy the channel with its secrets in the same step, so no Worker runs
+   without them: write them to a file outside the repository and run
+   `pnpm exec wrangler deploy --secrets-file <file>` in `channel/`. The
+   secrets are `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (a new random
+   string) and `CHANNEL_ENCRYPTION_KEY` (`openssl rand -base64 32`), with the
+   configuration `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID`. The deploy
+   binds `mirana` and attaches `channel.underthing.dev` as its custom domain,
+   which creates its DNS record: read `~/.t3/projects/infra/README.md` and
+   `AGENTS.md` first. Delete the file afterwards.
+3. mirana adds its binding to `underthing-channel` and redeploys.
+4. In Meta's app dashboard:
    - WhatsApp → Configuration: callback URL
      `https://channel.underthing.dev/whatsapp/webhook` with the new verify
      token; subscribe the fields `messages`, `smb_message_echoes`, `history`,
      `smb_app_state_sync`, `account_update`, `message_template_status_update`,
      `template_category_update` and `phone_number_quality_update`.
    - Facebook Login for Business → Settings: Deauthorize callback URL
-     `https://channel.underthing.dev/meta/deauthorize`; add
-     `app.rubenssalud.com.ar` to the allowed domains for the JavaScript SDK
-     (mirana's page launches Embedded Signup).
+     `https://channel.underthing.dev/meta/deauthorize`; add mirana's address
+     to the allowed domains for the JavaScript SDK (mirana's page launches
+     Embedded Signup).
+5. Connect a test number through mirana and check that a message reaches it,
+   and that removing the app from the test business fails the connection
+   (`channel/README.md` § Decisions: the deauthorize callback's user id is
+   not confirmed by Meta's documentation).
 6. Delete the old `underthing` Worker once nothing reaches it.

@@ -3,7 +3,8 @@
 underthing's WhatsApp channel: the Worker that holds the Meta app's side of
 WhatsApp for every product that uses it, such as mirana (mirana's
 [ADR-0018](https://github.com/leomontigatti/mirana/blob/main/docs/adr/0018-product-named-mirana-underthing-the-channel.md)
-and [ADR-0019](https://github.com/leomontigatti/mirana/blob/main/docs/adr/0019-the-channel-contract-between-mirana-and-underthing.md)).
+[ADR-0019](https://github.com/leomontigatti/mirana/blob/main/docs/adr/0019-the-channel-contract-between-mirana-and-underthing.md)
+and [ADR-0020](https://github.com/leomontigatti/mirana/blob/main/docs/adr/0020-coexistence-the-practice-keeps-the-whatsapp-business-app.md)).
 The contract it keeps with each product is in [`../contract`](../contract).
 
 | File                   | What                                                                                       |
@@ -37,9 +38,11 @@ pnpm check   # tsc
 - **A rejected element's key** is the SHA-256, in hex, of
   `JSON.stringify([field, element])`.
 - **Deauthorize** names a Meta user; each connection keeps the user
-  `debug_token` gave for its signup's token, and the callback fails those.
-  Meta's documentation does not say which id a Facebook Login for Business
-  deauthorization carries: check it against a real call.
+  `debug_token` gave for its signup's token, and the callback fails those
+  connections made before Meta signed the request. Meta's documentation does
+  not say whether removing a Facebook Login for Business integration calls it,
+  nor whether its `user_id` is `debug_token`'s: check both with a test business
+  before relying on it. A removal also comes as the webhook's `PARTNER_REMOVED`.
 - **Delivery size**: a history chunk's delivery is about twice Meta's JSON
   (each message keeps its `payload`). 40,000 messages (16.5 MB from Meta) fit
   RPC's 32 MiB; 80,000 do not, and the call would answer 500 until Meta gives

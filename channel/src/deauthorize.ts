@@ -1,6 +1,6 @@
 import { connectionOf } from "./connection.ts";
 import { directoryOf } from "./directory.ts";
-import { log } from "./log.ts";
+import { errorClass, log } from "./log.ts";
 import { signedRequestPayload } from "./secrets.ts";
 
 // Meta's deauthorize callback (`/meta/deauthorize`), the address Meta calls
@@ -32,20 +32,38 @@ export async function handleDeauthorize(request: Request, env: Cloudflare.Env): 
     return new Response(null, { status: 401 });
   }
   const userId = payload.user_id;
-  if (typeof userId !== "string" && typeof userId !== "number") {
+  if (typeof userId !== "string" || userId.length === 0) {
     log.warn("deauthorize", "a signed request named no user");
     return new Response(null, { status: 200 });
   }
-  const customers = await directoryOf(env).customersOfMetaUser(String(userId));
+  const issuedAt = typeof payload.issued_at === "number" ? payload.issued_at * 1000 : null;
+  const customers = await directoryOf(env).customersOfMetaUser(userId);
   if (customers.length === 0) {
     log.warn("deauthorize", "no connection was made by the user who removed the app");
   }
-  for (const customer of customers) {
-    await connectionOf(env, customer).removedByDeauthorize(customer);
-    log.info("deauthorize", "a connection failed: its business removed the app", {
-      product: customer.product,
-      customerId: customer.customerId,
-    });
-  }
-  return new Response(null, { status: 200 });
+  // Each on its own: one connection that fails does not keep the others from being told.
+  const results = await Promise.allSettled(
+    customers.map((customer) =>
+      connectionOf(env, customer).removedByDeauthorize(customer, userId, issuedAt),
+    ),
+  );
+  let failed = 0;
+  results.forEach((result, index) => {
+    const customer = customers[index];
+    if (!customer) {
+      return;
+    }
+    const fields = { product: customer.product, customerId: customer.customerId };
+    if (result.status === "fulfilled") {
+      log.info("deauthorize", "a connection's business removed the app", fields);
+    } else {
+      failed += 1;
+      log.error("deauthorize", "a connection could not be failed", {
+        ...fields,
+        error: errorClass(result.reason),
+      });
+    }
+  });
+  // Answered 500 so Meta may call again, if it does: each connection that was failed already is left as it is.
+  return new Response(null, { status: failed > 0 ? 500 : 200 });
 }
