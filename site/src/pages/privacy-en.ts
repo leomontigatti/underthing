@@ -1,33 +1,32 @@
----
 // DRAFT — NEEDS REVIEW BY COUNSEL before it is relied on. English version of
 // /privacidad; the Spanish page prevails. Keep both in step.
-import Base from "../../layouts/Base.astro";
-import Contact from "../../components/Contact.astro";
-import { LAST_UPDATED, LEGAL, ROUTES } from "../../site";
----
+import { contact } from "../contact.ts";
+import { html, type Page } from "../html.ts";
+import { LAST_UPDATED, LEGAL, ROUTES } from "../site.ts";
 
-<Base
-  lang="en"
-  route="privacy"
-  title="Privacy policy"
-  description="How underthing processes personal data in its app for health practices."
->
+export const page: Page = {
+  lang: "en",
+  route: "privacy",
+  title: "Privacy policy",
+  description:
+    "How underthing processes personal data in its app for health practices.",
+  body: html`
   <h1>Privacy policy</h1>
-  <p class="muted">Last updated: <time datetime={LAST_UPDATED.iso}>{LAST_UPDATED.en}</time></p>
+  <p class="muted">Last updated: <time datetime="${LAST_UPDATED.iso}">${LAST_UPDATED.en}</time></p>
 
   <p>
     This policy explains what personal data underthing's app for health practices
     and practitioners (the "app") processes, why, who we share it with and how you
     can exercise your rights. It also covers this website. It is a translation of
-    the <a href={ROUTES.privacy.es} hreflang="es-AR" lang="es">Spanish version</a>,
+    the <a href="${ROUTES.privacy.es}" hreflang="es-AR" lang="es">Spanish version</a>,
     which prevails.
   </p>
 
   <h2>1. Who we are</h2>
   <p>
-    underthing is the trade name of <strong>{LEGAL.name}</strong>, CUIT
-    {LEGAL.cuit}, {LEGAL.country} ("underthing", "we"). Contact:
-    <Contact lang="en" />.
+    underthing is the trade name of <strong>${LEGAL.name}</strong>, CUIT
+    ${LEGAL.cuit}, ${LEGAL.country} ("underthing", "we"). Contact:
+    ${contact("en")}.
   </p>
 
   <h2>2. The practice decides; underthing processes data on its behalf</h2>
@@ -190,12 +189,12 @@ import { LAST_UPDATED, LEGAL, ROUTES } from "../../site";
     </li>
   </ul>
   <p>
-    To write to us: <Contact lang="en" />. We will ask for what we need to
+    To write to us: ${contact("en")}. We will ask for what we need to
     confirm you are the person the data is about. Access requests are answered
     within 10 calendar days, and correction or deletion within 5 business days
     (articles 14 and 16 of Law 25.326). Deletion may not cover data the practice
     must keep by law, such as clinical records. See also the
-    <a href={ROUTES.deletion.en}>data deletion instructions</a>.
+    <a href="${ROUTES.deletion.en}">data deletion instructions</a>.
   </p>
   <p>
     If you are a patient and do not want any more WhatsApp messages started by
@@ -227,6 +226,7 @@ import { LAST_UPDATED, LEGAL, ROUTES } from "../../site";
 
   <h2>12. Contact</h2>
   <p>
-    {LEGAL.name} (underthing), CUIT {LEGAL.cuit}. <Contact lang="en" />.
+    ${LEGAL.name} (underthing), CUIT ${LEGAL.cuit}. ${contact("en")}.
   </p>
-</Base>
+  `,
+};

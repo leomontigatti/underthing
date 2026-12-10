@@ -2,20 +2,19 @@
   "name": "underthing-site",
   "private": true,
   "type": "module",
-  "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "check": "astro check",
-    "check:todos": "node scripts/check-todos.mjs",
-    "preview": "astro build && wrangler dev",
-    "deploy": "astro build && node scripts/check-todos.mjs && wrangler deploy",
-    "check:html": "html-validate \"dist/**/*.html\""
+  "engines": {
+    "node": ">=22.18"
   },
-  "dependencies": {
-    "astro": "^7.4.0"
+  "scripts": {
+    "build": "node src/build.ts",
+    "check": "tsc --noEmit",
+    "check:todos": "node scripts/check-todos.mjs",
+    "check:html": "html-validate \"dist/**/*.html\"",
+    "preview": "node src/build.ts && wrangler dev",
+    "deploy": "node src/build.ts && html-validate \"dist/**/*.html\" && node scripts/check-todos.mjs && wrangler deploy"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
+    "@types/node": "^22.0.0",
     "html-validate": "^11.18.0",
     "typescript": "^6.0.0",
     "wrangler": "^4.150.0"

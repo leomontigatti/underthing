@@ -1,23 +1,22 @@
----
 // English version of /eliminacion-de-datos. Keep both in step.
-import Base from "../../layouts/Base.astro";
-import Contact from "../../components/Contact.astro";
-import { LAST_UPDATED, ROUTES } from "../../site";
----
+import { contact } from "../contact.ts";
+import { html, type Page } from "../html.ts";
+import { LAST_UPDATED, ROUTES } from "../site.ts";
 
-<Base
-  lang="en"
-  route="deletion"
-  title="Data deletion"
-  description="How to ask for your data to be deleted from underthing's app."
->
+export const page: Page = {
+  lang: "en",
+  route: "deletion",
+  title: "Data deletion",
+  description:
+    "How to ask for your data to be deleted from underthing's app.",
+  body: html`
   <h1>How to ask for your data to be deleted</h1>
-  <p class="muted">Last updated: <time datetime={LAST_UPDATED.iso}>{LAST_UPDATED.en}</time></p>
+  <p class="muted">Last updated: <time datetime="${LAST_UPDATED.iso}">${LAST_UPDATED.en}</time></p>
 
   <h2>If you are a patient of a practice</h2>
   <p>
     Your practice decides about your data (see the
-    <a href={ROUTES.privacy.en}>privacy policy</a>). You have two ways to ask:
+    <a href="${ROUTES.privacy.en}">privacy policy</a>). You have two ways to ask:
   </p>
   <ol>
     <li>
@@ -25,7 +24,7 @@ import { LAST_UPDATED, ROUTES } from "../../site";
       you usually reach them.
     </li>
     <li>
-      <strong>Or write to us</strong> at <Contact lang="en" /> with the subject
+      <strong>Or write to us</strong> at ${contact("en")} with the subject
       "Data deletion", including:
       <ul>
         <li>your name;</li>
@@ -43,7 +42,7 @@ import { LAST_UPDATED, ROUTES } from "../../site";
   <h2>If you are a member of a practice's staff</h2>
   <p>
     Ask your practice's administrator to close your account, or write to us at
-    <Contact lang="en" /> from your account's email address, with the subject
+    ${contact("en")} from your account's email address, with the subject
     "Data deletion". We delete your account, your sign-in data and your Telegram
     link.
   </p>
@@ -75,4 +74,5 @@ import { LAST_UPDATED, ROUTES } from "../../site";
     Say so in the same WhatsApp chat or tell the practice: you will get no more
     messages started by the practice.
   </p>
-</Base>
+  `,
+};

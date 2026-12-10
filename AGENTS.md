@@ -23,8 +23,11 @@ anything personal the owner has not published.
 
 ## The site (`site/`)
 
-- Astro, static output, no client JavaScript unless a page cannot work without
-  it. Cloudflare Worker serving `dist/` as static assets (`site/wrangler.jsonc`).
+- Plain HTML from a TypeScript build script (`src/build.ts`), no framework and
+  no client JavaScript unless a page cannot work without it. A page is a module
+  in `src/pages/` with an `html` template body; values go in as `${...}`, which
+  `html` escapes. Cloudflare Worker serving `dist/` as static assets
+  (`site/wrangler.jsonc`).
 - Validate a change with `pnpm build && pnpm check && pnpm check:html` in
   `site/`; look at it with `pnpm preview` (local only).
 - Facts shown on pages (legal name, CUIT, contact, last-updated date, page map)
