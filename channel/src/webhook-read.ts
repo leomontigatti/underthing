@@ -1,0 +1,712 @@
+import type {
+  ChannelEvent,
+  HistoryMessage,
+  MessageContent,
+  RejectedElement,
+  WhatsappUser,
+} from "@underthing/contract";
+import * as z from "zod";
+
+// Meta's WhatsApp webhook, read into the contract's events (mirana's
+// ADR-0019), in Meta's own vocabulary
+// (https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference).
+// Each change, and each element of it (a message, a status, an echo, a history
+// item, a contact), is read on its own, so one whose shape drifted drops none
+// of its siblings: it becomes a rejected element for the customer, as does
+// every element of a field the channel does not read yet. Nothing here logs.
+
+/** Where a change goes: the connection with that phone number id, or with that WhatsApp Business account id. */
+export type Route = { number: string } | { account: string };
+
+/** A rejected element before its key is computed. */
+type Unkeyed = Omit<RejectedElement, "key">;
+
+type Read = Exclude<ChannelEvent, RejectedElement> | Unkeyed;
+
+/** A change's events, in Meta's order, and where they go; `route` is `null` when the change names neither id. */
+export interface ReadChange {
+  route: Route | null;
+  events: ChannelEvent[];
+}
+
+const digits = z.string().regex(/^\d+$/);
+/** Unix seconds, as Meta sends them (a string or a number), read as milliseconds. */
+const seconds = z.coerce
+  .number()
+  .int()
+  .nonnegative()
+  .transform((value) => value * 1000);
+
+const metaWebhook = z.object({
+  object: z.literal("whatsapp_business_account"),
+  entry: z.array(z.unknown()),
+});
+
+/** An entry: its id is the WhatsApp Business account's. */
+const metaEntry = z.looseObject({ id: z.string().optional(), changes: z.array(z.unknown()) });
+
+const metaChange = z.looseObject({ field: z.string(), value: z.looseObject({}) });
+
+/** The number a change is for, read on its own, so a change that does not read still routes. */
+const changeNumber = z.looseObject({
+  value: z.looseObject({ metadata: z.looseObject({ phone_number_id: digits }) }),
+});
+const changeField = z.looseObject({ field: z.string() });
+
+/** The account a `PARTNER_REMOVED` names, which may differ from the entry's id. */
+const changeAccount = z.looseObject({
+  value: z.looseObject({ waba_info: z.looseObject({ waba_id: digits }) }),
+});
+
+const metaContact = z.looseObject({
+  wa_id: digits.optional(),
+  user_id: z.string().min(1).optional(),
+  profile: z
+    .looseObject({ name: z.string().optional(), username: z.string().optional() })
+    .optional(),
+});
+
+/** What every message object carries: its type, and what reads as its text. */
+const messageBody = z.looseObject({
+  type: z.string(),
+  text: z.looseObject({ body: z.string() }).optional(),
+  /** A reaction, or, with no emoji (or an empty one), its removal. */
+  reaction: z
+    .looseObject({ message_id: z.string().min(1), emoji: z.string().optional() })
+    .optional(),
+  /** A template's quick-reply button the user tapped: its label and the payload set when it was sent. */
+  button: z.looseObject({ text: z.string(), payload: z.string().optional() }).optional(),
+  interactive: z
+    .looseObject({
+      button_reply: z.looseObject({ title: z.string() }).optional(),
+      list_reply: z.looseObject({ title: z.string() }).optional(),
+    })
+    .optional(),
+  /** The message it answers; a forwarded message's context names none. */
+  context: z.looseObject({ id: z.string().min(1).optional() }).optional(),
+});
+
+const captioned = z.looseObject({ caption: z.string().optional() });
+
+const metaMessage = messageBody.extend({
+  /** The sender's WhatsApp id, their number in digits; left out when Meta does not share it. */
+  from: digits.optional(),
+  from_user_id: z.string().min(1).optional(),
+  id: z.string().min(1),
+  timestamp: seconds,
+  edit: z.looseObject({ original_message_id: z.string().min(1), message: messageBody }).optional(),
+  revoke: z.looseObject({ original_message_id: z.string().min(1) }).optional(),
+});
+
+const metaEcho = metaMessage.extend({
+  to: digits.optional(),
+  to_user_id: z.string().min(1).optional(),
+});
+
+const metaStatus = z.looseObject({
+  id: z.string().min(1),
+  status: z.string(),
+  timestamp: seconds,
+  recipient_id: digits.optional(),
+  recipient_user_id: z.string().min(1).optional(),
+  errors: z.array(z.looseObject({ code: z.number(), title: z.string().optional() })).optional(),
+});
+
+const metaHistoryMessage = metaMessage.extend({
+  history_context: z.looseObject({ status: z.string().optional() }).optional(),
+});
+
+const metaHistoryChunk = z.looseObject({
+  metadata: z.looseObject({
+    phase: z.number().int(),
+    chunk_order: z.number().int(),
+    progress: z.number(),
+  }),
+  threads: z.array(z.unknown()),
+});
+
+const metaThread = z.looseObject({
+  /** The user's number, in digits, when Meta shares it. */
+  id: z.string().optional(),
+  context: z
+    .looseObject({
+      wa_id: digits.optional(),
+      user_id: z.string().min(1).optional(),
+      username: z.string().optional(),
+    })
+    .optional(),
+  messages: z.array(z.unknown()),
+});
+
+const metaHistoryErrors = z.looseObject({
+  errors: z.array(z.looseObject({ code: z.number() })).min(1),
+});
+
+/** The code of the error Meta sends when the business declined to share its history. */
+const historyDeclinedCode = 2593109;
+
+const metaStateSync = z.looseObject({
+  type: z.literal("contact"),
+  action: z.enum(["add", "remove"]),
+  contact: z.looseObject({
+    phone_number: digits.optional(),
+    user_id: z.string().min(1).optional(),
+    username: z.string().optional(),
+    full_name: z.string().optional(),
+    first_name: z.string().optional(),
+  }),
+  metadata: z.looseObject({ timestamp: seconds }),
+});
+
+const metaTemplateStatus = z.looseObject({
+  event: z.string(),
+  message_template_id: digits,
+  reason: z.string().nullish(),
+});
+
+/** A move done, or, with no `previous_category`, one Meta warns of. */
+const metaCategoryUpdate = z.looseObject({
+  message_template_id: digits,
+  previous_category: z.string().optional(),
+  new_category: z.string().optional(),
+  correct_category: z.string().optional(),
+});
+
+const metaAccountUpdate = z.looseObject({
+  event: z.string(),
+  restriction_info: z
+    .array(z.looseObject({ restriction_type: z.string(), expiration: seconds.optional() }))
+    .optional(),
+  ban_info: z.looseObject({ waba_ban_state: z.string() }).optional(),
+  disconnection_info: z
+    .looseObject({ reason: z.string().optional(), initiated_by: z.string().optional() })
+    .optional(),
+});
+
+/** The limit, under its newer name first. */
+const metaQualityUpdate = z.looseObject({
+  current_limit: z.string().optional(),
+  max_daily_conversations_per_business: z.string().optional(),
+});
+
+/** The fields a change about one number comes in; the others are about the account. */
+const numberFields = new Set(["messages", "smb_message_echoes", "history", "smb_app_state_sync"]);
+
+/** `element` as Meta sent it, with where `error` found its shape broke: keys and indexes, no values. */
+function rejected(field: string | null, element: unknown, issues: string[]): Unkeyed {
+  return { kind: "rejected", field, element: JSON.stringify(element) ?? "null", issues };
+}
+
+function issuesOf(error: z.ZodError) {
+  return error.issues.map((issue) => issue.path.map(String).join("."));
+}
+
+/** Reads `element` with `schema`, or rejects it. */
+function readElement<T>(
+  field: string,
+  schema: z.ZodType<T>,
+  element: unknown,
+  out: Read[],
+): T | null {
+  const parsed = schema.safeParse(element);
+  if (!parsed.success) {
+    out.push(rejected(field, element, issuesOf(parsed.error)));
+    return null;
+  }
+  return parsed.data;
+}
+
+/** The list at `value[key]`, or the whole of it rejected when it is not a list; empty when absent. */
+function listAt(field: string, value: Record<string, unknown>, key: string, out: Read[]) {
+  const list = value[key];
+  if (list === undefined) {
+    return [];
+  }
+  if (!Array.isArray(list)) {
+    out.push(rejected(field, list, [key]));
+    return [];
+  }
+  return list as unknown[];
+}
+
+/** A user, or `null` when Meta named them by neither number nor id. */
+function userOf(
+  phoneDigits: string | undefined,
+  userId: string | undefined,
+  username: string | undefined,
+): WhatsappUser | null {
+  if (phoneDigits === undefined && userId === undefined) {
+    return null;
+  }
+  return {
+    phone: phoneDigits === undefined ? null : `+${phoneDigits}`,
+    userId: userId ?? null,
+    username: username ?? null,
+  };
+}
+
+/** The contacts block that names the users of a change, found by id or by number. */
+function contactsOf(field: string, value: Record<string, unknown>, out: Read[]) {
+  const contacts = listAt(field, value, "contacts", out).flatMap((contact) => {
+    const parsed = metaContact.safeParse(contact);
+    // A contact is only a name for a message's sender: one that does not read is left out.
+    return parsed.success ? [parsed.data] : [];
+  });
+  return (phoneDigits: string | undefined, userId: string | undefined) =>
+    contacts.find((contact) => userId !== undefined && contact.user_id === userId) ??
+    contacts.find((contact) => phoneDigits !== undefined && contact.wa_id === phoneDigits);
+}
+
+type MessageBody = z.infer<typeof messageBody>;
+
+/** A text's body, a caption, a reaction's emoji or a tapped button's label. */
+function textOf(message: MessageBody): string | null {
+  if (message.reaction) {
+    return message.reaction.emoji ?? "";
+  }
+  const media = message[message.type];
+  const caption = captioned.safeParse(media).data?.caption;
+  return (
+    message.text?.body ??
+    message.button?.text ??
+    message.interactive?.button_reply?.title ??
+    message.interactive?.list_reply?.title ??
+    caption ??
+    null
+  );
+}
+
+/** What `body` says; `payload` is the message object as Meta sent it. */
+function contentOf(body: MessageBody, payload: unknown): MessageContent {
+  return {
+    type: body.type,
+    text: textOf(body),
+    payload: JSON.stringify(payload),
+    ...(body.reaction && { reactsTo: body.reaction.message_id }),
+    ...(body.context?.id !== undefined && { repliesTo: body.context.id }),
+  };
+}
+
+type MetaMessage = z.infer<typeof metaMessage>;
+
+/** An edit or a revoke of an earlier message, by the user or the business, else `null`. */
+function changeOf(
+  message: MetaMessage,
+  element: unknown,
+  user: WhatsappUser,
+  byBusiness: boolean,
+): Read | null {
+  if (message.type === "edit" && message.edit) {
+    return {
+      kind: "edit",
+      whatsappId: message.id,
+      originalId: message.edit.original_message_id,
+      user,
+      byBusiness,
+      at: message.timestamp,
+      ...contentOf(message.edit.message, element),
+    };
+  }
+  if (message.type === "revoke" && message.revoke) {
+    return {
+      kind: "revoke",
+      whatsappId: message.id,
+      originalId: message.revoke.original_message_id,
+      user,
+      byBusiness,
+      at: message.timestamp,
+    };
+  }
+  return null;
+}
+
+/** A `messages` change: what users sent, edited or deleted, and what happened to the business's messages. */
+function readMessages(field: string, value: Record<string, unknown>, out: Read[]) {
+  const contactOf = contactsOf(field, value, out);
+  for (const element of listAt(field, value, "messages", out)) {
+    const message = readElement(field, metaMessage, element, out);
+    if (!message) {
+      continue;
+    }
+    const contact = contactOf(message.from, message.from_user_id);
+    const from = userOf(message.from, message.from_user_id, contact?.profile?.username);
+    if (!from) {
+      out.push(rejected(field, element, ["from"]));
+      continue;
+    }
+    const changed = changeOf(message, element, from, false);
+    if (changed) {
+      out.push(changed);
+      continue;
+    }
+    out.push({
+      kind: "message",
+      whatsappId: message.id,
+      from,
+      profileName: contact?.profile?.name ?? null,
+      sentAt: message.timestamp,
+      ...contentOf(message, element),
+      ...(message.button?.payload !== undefined && { buttonPayload: message.button.payload }),
+    });
+  }
+  for (const element of listAt(field, value, "statuses", out)) {
+    const status = readElement(field, metaStatus, element, out);
+    if (!status) {
+      continue;
+    }
+    out.push({
+      kind: "status",
+      whatsappId: status.id,
+      status: status.status,
+      at: status.timestamp,
+      recipient: userOf(status.recipient_id, status.recipient_user_id, undefined),
+      errors: (status.errors ?? []).map(({ code, title }) => ({ code, title: title ?? "" })),
+    });
+  }
+}
+
+/** A `smb_message_echoes` change: what the business sent, edited or deleted from the WhatsApp Business app. */
+function readEchoes(field: string, value: Record<string, unknown>, out: Read[]) {
+  const contactOf = contactsOf(field, value, out);
+  for (const element of listAt(field, value, "message_echoes", out)) {
+    const echo = readElement(field, metaEcho, element, out);
+    if (!echo) {
+      continue;
+    }
+    const to = userOf(
+      echo.to,
+      echo.to_user_id,
+      contactOf(echo.to, echo.to_user_id)?.profile?.username,
+    );
+    if (!to) {
+      out.push(rejected(field, element, ["to"]));
+      continue;
+    }
+    out.push(
+      changeOf(echo, element, to, true) ?? {
+        kind: "echo",
+        whatsappId: echo.id,
+        to,
+        sentAt: echo.timestamp,
+        ...contentOf(echo, element),
+      },
+    );
+  }
+}
+
+/** One history chunk's threads; a message that does not read is rejected on its own, the rest kept. */
+function threadsOf(field: string, threads: unknown[], out: Read[]) {
+  const read: { user: WhatsappUser; messages: HistoryMessage[] }[] = [];
+  for (const element of threads) {
+    const thread = metaThread.safeParse(element);
+    if (!thread.success) {
+      out.push(rejected(field, element, issuesOf(thread.error)));
+      continue;
+    }
+    const { context = {}, id, messages } = thread.data;
+    const phone = context.wa_id ?? digits.safeParse(id).data;
+    const user = userOf(phone, context.user_id, context.username);
+    if (!user) {
+      out.push(rejected(field, element, ["context"]));
+      continue;
+    }
+    const historyMessages = messages.flatMap((messageElement): HistoryMessage[] => {
+      const message = readElement(field, metaHistoryMessage, messageElement, out);
+      if (!message) {
+        return [];
+      }
+      // A user's message carries their id, or comes from their number; anything else is the business's.
+      const fromBusiness =
+        message.from_user_id === undefined && (phone === undefined || message.from !== phone);
+      return [
+        {
+          whatsappId: message.id,
+          fromBusiness,
+          sentAt: message.timestamp,
+          status: message.history_context?.status?.toLowerCase() ?? null,
+          ...contentOf(message, messageElement),
+        },
+      ];
+    });
+    read.push({ user, messages: historyMessages });
+  }
+  return read;
+}
+
+/**
+ * A `history` change: chunks of the chat history a coexistence customer
+ * shared, or their refusal, and the content of history media sent later.
+ */
+function readHistory(field: string, value: Record<string, unknown>, out: Read[]) {
+  for (const element of listAt(field, value, "history", out)) {
+    const declined = metaHistoryErrors.safeParse(element);
+    if (declined.success) {
+      if (declined.data.errors.some(({ code }) => code === historyDeclinedCode)) {
+        out.push({ kind: "historyDeclined" });
+      } else {
+        out.push(rejected(field, element, ["errors"]));
+      }
+      continue;
+    }
+    const chunk = readElement(field, metaHistoryChunk, element, out);
+    if (!chunk) {
+      continue;
+    }
+    const { phase, chunk_order: chunkOrder, progress } = chunk.metadata;
+    out.push({
+      kind: "history",
+      phase,
+      chunkOrder,
+      progress,
+      threads: threadsOf(field, chunk.threads, out),
+    });
+  }
+  // History media comes in the `history` field, as messages.
+  const contactOf = contactsOf(field, value, out);
+  for (const element of listAt(field, value, "messages", out)) {
+    const media = readElement(field, metaEcho, element, out);
+    if (!media) {
+      continue;
+    }
+    const fromBusiness = media.to !== undefined || media.to_user_id !== undefined;
+    const [phone, userId] = fromBusiness
+      ? [media.to, media.to_user_id]
+      : [media.from, media.from_user_id];
+    const user = userOf(phone, userId, contactOf(phone, userId)?.profile?.username);
+    if (!user) {
+      out.push(rejected(field, element, [fromBusiness ? "to" : "from"]));
+      continue;
+    }
+    out.push({
+      kind: "historyMedia",
+      whatsappId: media.id,
+      user,
+      fromBusiness,
+      sentAt: media.timestamp,
+      ...contentOf(media, element),
+    });
+  }
+}
+
+/** A `smb_app_state_sync` change: contacts added, edited or removed in the WhatsApp Business app. */
+function readStateSync(field: string, value: Record<string, unknown>, out: Read[]) {
+  for (const element of listAt(field, value, "state_sync", out)) {
+    const sync = readElement(field, metaStateSync, element, out);
+    if (!sync) {
+      continue;
+    }
+    const { contact } = sync;
+    const user = userOf(contact.phone_number, contact.user_id, contact.username);
+    if (!user) {
+      out.push(rejected(field, element, ["contact"]));
+      continue;
+    }
+    out.push({
+      kind: "contact",
+      action: sync.action,
+      user,
+      fullName: contact.full_name ?? null,
+      firstName: contact.first_name ?? null,
+      at: sync.metadata.timestamp,
+    });
+  }
+}
+
+/** The events of an `account_update`; `null` for one the channel does not read. */
+function accountEventOf(update: z.infer<typeof metaAccountUpdate>): Read | null {
+  const { event, restriction_info: restrictions = [], ban_info: ban } = update;
+  switch (event) {
+    case "ACCOUNT_RESTRICTION": {
+      const held = restrictions.filter(
+        (restriction) => restriction.restriction_type === "RESTRICTED_BIZ_INITIATED_MESSAGING",
+      );
+      if (held.length === 0) {
+        return { kind: "unrestricted" };
+      }
+      const expirations = held.map((restriction) => restriction.expiration);
+      const until = expirations.every((expiration) => expiration !== undefined)
+        ? Math.max(...expirations)
+        : null;
+      return { kind: "restricted", until };
+    }
+    case "DISABLED_UPDATE":
+      return ban?.waba_ban_state === "DISABLE"
+        ? { kind: "disabled" }
+        : ban?.waba_ban_state === "REINSTATE"
+          ? { kind: "reinstated" }
+          : null;
+    case "PARTNER_REMOVED":
+      return {
+        kind: "partnerRemoved",
+        reason: update.disconnection_info?.reason ?? null,
+        initiatedBy: update.disconnection_info?.initiated_by ?? null,
+      };
+    case "ACCOUNT_OFFBOARDED":
+      return { kind: "accountOffboarded" };
+    case "ACCOUNT_RECONNECTED":
+      return { kind: "accountReconnected" };
+    default:
+      return null;
+  }
+}
+
+/** A change about the account: a template's status or category, or the number's limits and lifecycle. */
+function readAccountChange(field: string, value: Record<string, unknown>, out: Read[]) {
+  switch (field) {
+    case "message_template_status_update": {
+      const status = readElement(field, metaTemplateStatus, value, out);
+      if (status) {
+        const reason = status.reason && status.reason !== "NONE" ? status.reason : null;
+        out.push({
+          kind: "templateStatus",
+          metaId: status.message_template_id,
+          event: status.event,
+          reason,
+        });
+      }
+      return;
+    }
+    case "template_category_update": {
+      const update = readElement(field, metaCategoryUpdate, value, out);
+      const category = update && (update.new_category ?? update.correct_category);
+      if (update && category) {
+        out.push({
+          kind: "templateCategory",
+          metaId: update.message_template_id,
+          previousCategory: update.previous_category ?? null,
+          category,
+        });
+      } else if (update) {
+        out.push(rejected(field, value, ["new_category"]));
+      }
+      return;
+    }
+    case "account_update": {
+      const update = readElement(field, metaAccountUpdate, value, out);
+      const event = update && accountEventOf(update);
+      if (event) {
+        out.push(event);
+      } else if (update) {
+        // An event the channel does not read yet reaches the product unread.
+        out.push(rejected(field, value, ["event"]));
+      }
+      return;
+    }
+    case "phone_number_quality_update": {
+      const update = readElement(field, metaQualityUpdate, value, out);
+      const limit = update && (update.max_daily_conversations_per_business ?? update.current_limit);
+      if (limit) {
+        out.push({ kind: "messagingLimit", limit });
+      } else if (update) {
+        out.push(rejected(field, value, ["current_limit"]));
+      }
+      return;
+    }
+    default:
+      // A field the channel does not read yet.
+      out.push(rejected(field, value, ["field"]));
+  }
+}
+
+const readers: Record<
+  string,
+  (field: string, value: Record<string, unknown>, out: Read[]) => void
+> = {
+  messages: readMessages,
+  smb_message_echoes: readEchoes,
+  history: readHistory,
+  smb_app_state_sync: readStateSync,
+};
+
+/** Where a change goes: its number for a change about one number, else its account. */
+function routeOf(raw: unknown, accountId: string | undefined): Route | null {
+  const field = changeField.safeParse(raw).data?.field;
+  const number = changeNumber.safeParse(raw).data?.value.metadata.phone_number_id;
+  if (number !== undefined && (field === undefined || numberFields.has(field))) {
+    return { number };
+  }
+  // A `PARTNER_REMOVED` names the account in `waba_info`; the entry's id may be another.
+  const account = changeAccount.safeParse(raw).data?.value.waba_info.waba_id ?? accountId;
+  return account === undefined ? null : { account };
+}
+
+function readChange(
+  raw: unknown,
+  accountId: string | undefined,
+): { route: Route | null; read: Read[] } {
+  const route = routeOf(raw, accountId);
+  const change = metaChange.safeParse(raw);
+  if (!change.success) {
+    const field = changeField.safeParse(raw).data?.field ?? null;
+    return { route, read: [rejected(field, raw, issuesOf(change.error))] };
+  }
+  const { field, value } = change.data;
+  const read: Read[] = [];
+  (readers[field] ?? readAccountChange)(field, value, read);
+  return { route, read };
+}
+
+const encoder = new TextEncoder();
+
+/** The SHA-256, in hex, of `[field, element]` as JSON: the same element delivered again has the same key. */
+export async function rejectedKey(field: string | null, element: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    encoder.encode(JSON.stringify([field, element])),
+  );
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function keyed(read: Read[]): Promise<ChannelEvent[]> {
+  return Promise.all(
+    read.map(async (event) =>
+      event.kind === "rejected"
+        ? { ...event, key: await rejectedKey(event.field, event.element) }
+        : event,
+    ),
+  );
+}
+
+/**
+ * Reads a template's id as the digits Meta sent: Meta sends it as a JSON
+ * number, which can be past JavaScript's safe integers.
+ */
+function keepTemplateIdDigits(key: string, value: unknown, context?: { source?: string }) {
+  return key === "message_template_id" && typeof value === "number" && context?.source
+    ? context.source
+    : value;
+}
+
+/**
+ * A signed webhook body's changes, each with its events in Meta's order and
+ * where they go; `null` when the body is not Meta's webhook at all. An entry
+ * that does not read is one rejected element with no route.
+ */
+export async function readWebhook(body: string): Promise<ReadChange[] | null> {
+  let json: unknown;
+  try {
+    json = JSON.parse(body, keepTemplateIdDigits);
+  } catch {
+    return null;
+  }
+  const payload = metaWebhook.safeParse(json);
+  if (!payload.success) {
+    return null;
+  }
+  const changes: ReadChange[] = [];
+  for (const raw of payload.data.entry) {
+    const entry = metaEntry.safeParse(raw);
+    if (!entry.success) {
+      changes.push({
+        route: null,
+        events: await keyed([rejected(null, raw, issuesOf(entry.error))]),
+      });
+      continue;
+    }
+    for (const rawChange of entry.data.changes) {
+      const { route, read } = readChange(rawChange, entry.data.id);
+      changes.push({ route, events: await keyed(read) });
+    }
+  }
+  return changes;
+}

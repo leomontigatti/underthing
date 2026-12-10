@@ -1,6 +1,7 @@
 packages:
   - site
   - contract
+  - channel
 
 allowBuilds:
   esbuild: true

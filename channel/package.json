@@ -1,0 +1,22 @@
+{
+  "name": "underthing-channel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "check": "tsc --noEmit",
+    "test": "vitest --run",
+    "types": "wrangler types --include-env=false src/runtime.d.ts"
+  },
+  "dependencies": {
+    "@underthing/contract": "workspace:*",
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.4",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.171.1"
+  }
+}

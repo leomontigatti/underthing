@@ -1,0 +1,37 @@
+// underthing's WhatsApp channel (mirana's ADR-0018 and ADR-0019). Written, not
+// deployed: every deploy, route and secret needs the owner's go-ahead.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "underthing-channel",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Meta's webhook callback (/whatsapp/webhook) and deauthorize callback
+  // (/meta/deauthorize). Attaching the custom domain creates its DNS record:
+  // read ~/.t3/projects/infra/README.md and AGENTS.md first.
+  "routes": [{ "pattern": "channel.underthing.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      // The one object that maps each connected number and account to its product and customer.
+      { "name": "DIRECTORY", "class_name": "WhatsappDirectory" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WhatsappDirectory"] }],
+  // Each product's Worker, which the channel delivers events to: the binding is
+  // `PRODUCT_` and the product's name (its `props.product`) in uppercase. A new
+  // product is a new binding here and a redeploy.
+  "services": [{ "binding": "PRODUCT_MIRANA", "service": "mirana", "entrypoint": "ChannelProduct" }],
+  // Secrets, never here (`wrangler secret put`):
+  // META_APP_SECRET: signs Meta's webhook calls and deauthorize requests, and
+  //   exchanges a signup's code. Without it the webhook answers 404.
+  // WHATSAPP_VERIFY_TOKEN: the token set with the callback in Meta's dashboard,
+  //   for the webhook's GET handshake. Without it the handshake answers 404.
+  // CHANNEL_ENCRYPTION_KEY: 32 random bytes in base64, from which each
+  //   connection's key is derived to seal its token and PIN.
+  // Configuration, set the same way so a deploy does not drop it:
+  // META_APP_ID and WHATSAPP_SIGNUP_CONFIG_ID (the Facebook Login for Business
+  //   configuration that runs Embedded Signup). Without them, or the app
+  //   secret, `signupLaunch()` returns null.
+}
