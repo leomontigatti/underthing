@@ -32,8 +32,9 @@ export interface ReadChange {
 const digits = z.string().regex(/^\d+$/);
 /** Unix seconds, as Meta sends them (digits or a number), read as milliseconds. */
 const seconds = z
-  .union([z.number().int().nonnegative(), digits.transform(Number)])
-  .transform((value) => value * 1000);
+  .union([z.number(), digits.transform(Number)])
+  .transform((value) => value * 1000)
+  .refine((value) => Number.isSafeInteger(value) && value >= 0);
 /** A limit Meta may send as a word or a number. */
 const limitWord = z.union([z.string().min(1), z.number().transform(String)]);
 
@@ -254,8 +255,11 @@ function userOf(
 function contactsOf(field: string, value: Record<string, unknown>, out: Read[]) {
   const contacts = listAt(field, value, "contacts", out).flatMap((contact) => {
     const parsed = metaContact.safeParse(contact);
-    // A contact is only a name for a message's sender: one that does not read is left out.
-    return parsed.success ? [parsed.data] : [];
+    if (!parsed.success) {
+      out.push(rejected(field, contact, issuesOf(parsed.error)));
+      return [];
+    }
+    return [parsed.data];
   });
   return (phoneDigits: string | undefined, userId: string | undefined) =>
     contacts.find((contact) => userId !== undefined && contact.user_id === userId) ??
@@ -325,12 +329,18 @@ function changeOf(
   return null;
 }
 
-/** The object a message of `type` must carry, missing: `edit`, `revoke` or `text` with none is not read. */
-function missingBody(message: MetaMessage): string | null {
+/**
+ * The object a message of its type must carry, when it is missing: an
+ * `edit`, `revoke` or `text` without it is not read, nor an edit whose new
+ * content lacks its own.
+ */
+function missingBody(message: MessageBody): string | null {
   const required = ["edit", "revoke", "text"];
-  return required.includes(message.type) && message[message.type] === undefined
-    ? message.type
-    : null;
+  if (required.includes(message.type) && message[message.type] === undefined) {
+    return message.type;
+  }
+  const edited = metaMessage.shape.edit.safeParse(message.edit).data?.message;
+  return edited && missingBody(edited) ? "edit.message" : null;
 }
 
 /** A `messages` change: what users sent, edited or deleted, and what happened to the business's messages. */
@@ -457,6 +467,11 @@ function threadsOf(
       if (!message) {
         return [];
       }
+      const missing = missingBody(message);
+      if (missing) {
+        out.push(rejected(field, messageElement, [missing]));
+        return [];
+      }
       // A user's message carries their id or comes from their number; the business's from its own.
       const fromBusiness =
         message.from_user_id === undefined &&
@@ -499,7 +514,10 @@ function readHistory(field: string, value: Record<string, unknown>, out: Read[])
     // The chunk first, then what of it did not read.
     const unread: Read[] = [];
     const threads = threadsOf(field, businessNumberOf(value), chunk.threads, unread);
-    out.push({ kind: "history", phase, chunkOrder, progress, threads }, ...unread);
+    out.push({ kind: "history", phase, chunkOrder, progress, threads });
+    for (const one of unread) {
+      out.push(one);
+    }
   }
   // History media comes later in the `history` field: the user's as messages, the business's as echoes.
   const contactOf = contactsOf(field, value, out);
@@ -510,11 +528,17 @@ function readHistory(field: string, value: Record<string, unknown>, out: Read[])
       fromBusiness: true,
     })),
   ];
-  for (const { element, fromBusiness } of media) {
+  for (const { element, fromBusiness: echoed } of media) {
     const media = readElement(field, metaEcho, element, out);
     if (!media) {
       continue;
     }
+    const missing = missingBody(media);
+    if (missing) {
+      out.push(rejected(field, element, [missing]));
+      continue;
+    }
+    const fromBusiness = echoed || media.to !== undefined || media.to_user_id !== undefined;
     const [phone, userId] = fromBusiness
       ? [media.to, media.to_user_id]
       : [media.from, media.from_user_id];
@@ -570,7 +594,7 @@ function accountEventOf(update: z.infer<typeof metaAccountUpdate>): Read | null 
         (restriction) => restriction.restriction_type === "RESTRICTED_BIZ_INITIATED_MESSAGING",
       );
       // Another kind of restriction has no event of the contract's: it reaches the product unread.
-      if (held.length < restrictions.length) {
+      if (held.length === 0) {
         return null;
       }
       const expirations = held.map((restriction) => restriction.expiration);
@@ -641,6 +665,13 @@ function readAccountChange(field: string, value: Record<string, unknown>, out: R
       const event = update && accountEventOf(update);
       if (event) {
         out.push(event);
+        // A restriction of another kind beside it reaches the product unread too.
+        const others = (update.restriction_info ?? []).filter(
+          (one) => one.restriction_type !== "RESTRICTED_BIZ_INITIATED_MESSAGING",
+        );
+        if (event.kind === "restricted" && others.length > 0) {
+          out.push(rejected(field, value, ["restriction_info"]));
+        }
       } else if (update) {
         // An event the channel does not read yet reaches the product unread.
         out.push(rejected(field, value, ["event"]));

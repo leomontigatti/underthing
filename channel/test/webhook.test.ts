@@ -922,3 +922,95 @@ describe("edge cases", () => {
     error.mockRestore();
   });
 });
+
+describe("edge cases, second round", () => {
+  it("rejects a timestamp past safe milliseconds, a history text without its text, and an edit without its new content", async () => {
+    const connection = await connectInDirectory();
+    const edit = {
+      from: "5493514440000",
+      id: "wamid.E",
+      timestamp: "1765000000",
+      type: "edit",
+      edit: { original_message_id: "wamid.O", message: { type: "text" } },
+    };
+
+    await postWebhook(
+      webhookOf(
+        numberChange(connection, "messages", {
+          messages: [{ ...textMessage("wamid.1", "hola"), timestamp: "9".repeat(30) }, edit],
+        }),
+        numberChange(
+          connection,
+          "history",
+          historyValue([{ from: "5493514440000", id: "wamid.H", timestamp: "1", type: "text" }]),
+        ),
+      ),
+    );
+
+    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    expect(events.map((event) => (event.kind === "rejected" ? event.issues : event.kind))).toEqual([
+      ["timestamp"],
+      ["edit.message"],
+      "history",
+      ["text"],
+    ]);
+  });
+
+  it("rejects a contact that does not read", async () => {
+    const connection = await connectInDirectory();
+
+    await postWebhook(
+      webhookOf(
+        numberChange(connection, "messages", {
+          contacts: [{ wa_id: 5493514440000 }],
+          messages: [textMessage("wamid.1", "hola")],
+        }),
+      ),
+    );
+
+    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    expect(events.map((event) => event.kind)).toEqual(["rejected", "message"]);
+  });
+
+  it("reads history media under messages that names its recipient as the business's", async () => {
+    const connection = await connectInDirectory();
+    const sent = {
+      from: "15550783881",
+      to: "5493514440000",
+      id: "wamid.HB",
+      timestamp: "1738796547",
+      type: "image",
+      image: { id: "1" },
+    };
+
+    await postWebhook(webhookOf(numberChange(connection, "history", { messages: [sent] })));
+
+    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+      expect.objectContaining({
+        kind: "historyMedia",
+        fromBusiness: true,
+        user: { phone: "+5493514440000", userId: null, username: null },
+      }),
+    ]);
+  });
+
+  it("keeps a restriction it reads beside one of another kind, which it hands over", async () => {
+    const connection = await connectInDirectory();
+    const value = {
+      event: "ACCOUNT_RESTRICTION",
+      restriction_info: [
+        { restriction_type: "RESTRICTED_BIZ_INITIATED_MESSAGING", expiration: 1765100000 },
+        { restriction_type: "RESTRICTED_ADD_PHONE_NUMBER_ACTION", expiration: 1765100000 },
+      ],
+    };
+
+    await postWebhook(
+      webhookOf({ account: connection.businessAccountId, field: "account_update", value }),
+    );
+
+    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+      { kind: "restricted", until: 1_765_100_000_000 },
+      expect.objectContaining({ kind: "rejected", issues: ["restriction_info"] }),
+    ]);
+  });
+});
