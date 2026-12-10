@@ -292,12 +292,27 @@ const inertNames = new Set(["false", "null", "undefined"]);
 // in a count. A heuristic: it misses a quoted key, a truthy number and options
 // passed as a variable, and counts a matching key in a test's own data, which the
 // owner's label settles.
+// The bracket that opens the group `index` sits in, or undefined at the top level.
+function enclosingOpen(tokens: Token[], index: number): string | undefined {
+  let depth = 0;
+  for (let at = index - 1; at >= 0; at -= 1) {
+    const text = tokens[at]?.text ?? "";
+    if (text === "}" || text === "]" || text === ")") depth += 1;
+    else if (text === "{" || text === "[" || text === "(") {
+      if (depth === 0) return text;
+      depth -= 1;
+    }
+  }
+  return undefined;
+}
+
 function isOptionWeakenerAt(tokens: Token[], index: number): boolean {
   const token = tokens[index];
   const previous = tokens[index - 1]?.text;
   const next = tokens[index + 1]?.text;
   if (token?.kind !== "name" || !optionWeakeners.has(token.text)) return false;
-  if (previous !== "{" && previous !== ",") return false;
+  // A key opens an object or follows a comma in one: not in an array or a call's arguments.
+  if (previous !== "{" && (previous !== "," || enclosingOpen(tokens, index) !== "{")) return false;
   if (next === "," || next === "}") return true;
   return next === ":" && weakensAsValue(tokens[index + 2]);
 }

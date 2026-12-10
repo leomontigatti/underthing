@@ -79,10 +79,23 @@ describe("test-protection gate", () => {
         `channel/test/booking.test.ts: adds \`.${weakener}\` (0 on origin/main, 1 here).`,
       ]);
     }
-    const off = twoCases.replace('it("refuses', 'it("refuses", { skip: false }, () => {}); it("x');
-    expect(testEditProblems([{ before: file(path, twoCases), after: file(path, off) }])).toEqual(
-      [],
-    );
+    const shorthand = twoCases.replace('it("refuses', 'it("refuses", { skip }, () => {}); it("x');
+    expect(
+      testEditProblems([{ before: file(path, twoCases), after: file(path, shorthand) }]),
+    ).toEqual(["channel/test/booking.test.ts: adds `.skip` (0 on origin/main, 1 here)."]);
+    const inert = [
+      "{ skip: false }",
+      "{ skip: 0 }",
+      "{ a: ok ? only : rest }",
+      "[expected, skip, total]",
+      "f(a, only)",
+    ];
+    for (const value of inert) {
+      const off = twoCases.replace('it("refuses', `it("refuses", ${value}, () => {}); it("x`);
+      expect(testEditProblems([{ before: file(path, twoCases), after: file(path, off) }])).toEqual(
+        [],
+      );
+    }
   });
 
   test("reports each skip, only, todo, expected failure or run condition the branch adds", () => {
