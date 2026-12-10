@@ -30,12 +30,12 @@ export interface ReadChange {
 }
 
 const digits = z.string().regex(/^\d+$/);
-/** Unix seconds, as Meta sends them (a string or a number), read as milliseconds. */
-const seconds = z.coerce
-  .number()
-  .int()
-  .nonnegative()
+/** Unix seconds, as Meta sends them (digits or a number), read as milliseconds. */
+const seconds = z
+  .union([z.number().int().nonnegative(), digits.transform(Number)])
   .transform((value) => value * 1000);
+/** A limit Meta may send as a word or a number. */
+const limitWord = z.union([z.string().min(1), z.number().transform(String)]);
 
 const metaWebhook = z.object({
   object: z.literal("whatsapp_business_account"),
@@ -138,6 +138,10 @@ const metaThread = z.looseObject({
   messages: z.array(z.unknown()),
 });
 
+const businessMetadata = z.looseObject({
+  metadata: z.looseObject({ display_phone_number: digits }),
+});
+
 const metaHistoryErrors = z.looseObject({
   errors: z.array(z.looseObject({ code: z.number() })).min(1),
 });
@@ -185,8 +189,9 @@ const metaAccountUpdate = z.looseObject({
 
 /** The limit, under its newer name first. */
 const metaQualityUpdate = z.looseObject({
-  current_limit: z.string().optional(),
-  max_daily_conversations_per_business: z.string().optional(),
+  event: z.string().optional(),
+  current_limit: limitWord.optional(),
+  max_daily_conversations_per_business: limitWord.optional(),
 });
 
 /** The fields a change about one number comes in; the others are about the account. */
@@ -320,12 +325,25 @@ function changeOf(
   return null;
 }
 
+/** The object a message of `type` must carry, missing: `edit`, `revoke` or `text` with none is not read. */
+function missingBody(message: MetaMessage): string | null {
+  const required = ["edit", "revoke", "text"];
+  return required.includes(message.type) && message[message.type] === undefined
+    ? message.type
+    : null;
+}
+
 /** A `messages` change: what users sent, edited or deleted, and what happened to the business's messages. */
 function readMessages(field: string, value: Record<string, unknown>, out: Read[]) {
   const contactOf = contactsOf(field, value, out);
   for (const element of listAt(field, value, "messages", out)) {
     const message = readElement(field, metaMessage, element, out);
     if (!message) {
+      continue;
+    }
+    const missing = missingBody(message);
+    if (missing) {
+      out.push(rejected(field, element, [missing]));
       continue;
     }
     const contact = contactOf(message.from, message.from_user_id);
@@ -354,14 +372,23 @@ function readMessages(field: string, value: Record<string, unknown>, out: Read[]
     if (!status) {
       continue;
     }
+    const contact = contactOf(status.recipient_id, status.recipient_user_id);
     out.push({
       kind: "status",
       whatsappId: status.id,
       status: status.status,
       at: status.timestamp,
-      recipient: userOf(status.recipient_id, status.recipient_user_id, undefined),
+      recipient: userOf(
+        status.recipient_id ?? contact?.wa_id,
+        status.recipient_user_id ?? contact?.user_id,
+        contact?.profile?.username,
+      ),
       errors: (status.errors ?? []).map(({ code, title }) => ({ code, title: title ?? "" })),
     });
+  }
+  // Meta's errors about the number itself, not about a message: handed over unread.
+  for (const element of listAt(field, value, "errors", out)) {
+    out.push(rejected(field, element, ["errors"]));
   }
 }
 
@@ -371,6 +398,11 @@ function readEchoes(field: string, value: Record<string, unknown>, out: Read[]) 
   for (const element of listAt(field, value, "message_echoes", out)) {
     const echo = readElement(field, metaEcho, element, out);
     if (!echo) {
+      continue;
+    }
+    const missing = missingBody(echo);
+    if (missing) {
+      out.push(rejected(field, element, [missing]));
       continue;
     }
     const to = userOf(
@@ -394,8 +426,18 @@ function readEchoes(field: string, value: Record<string, unknown>, out: Read[]) 
   }
 }
 
+/** The business's own number, as the change's metadata gives it in digits. */
+function businessNumberOf(value: Record<string, unknown>) {
+  return businessMetadata.safeParse(value).data?.metadata.display_phone_number;
+}
+
 /** One history chunk's threads; a message that does not read is rejected on its own, the rest kept. */
-function threadsOf(field: string, threads: unknown[], out: Read[]) {
+function threadsOf(
+  field: string,
+  businessNumber: string | undefined,
+  threads: unknown[],
+  out: Read[],
+) {
   const read: { user: WhatsappUser; messages: HistoryMessage[] }[] = [];
   for (const element of threads) {
     const thread = metaThread.safeParse(element);
@@ -415,15 +457,16 @@ function threadsOf(field: string, threads: unknown[], out: Read[]) {
       if (!message) {
         return [];
       }
-      // A user's message carries their id, or comes from their number; anything else is the business's.
+      // A user's message carries their id or comes from their number; the business's from its own.
       const fromBusiness =
-        message.from_user_id === undefined && (phone === undefined || message.from !== phone);
+        message.from_user_id === undefined &&
+        (message.from === businessNumber || phone === undefined || message.from !== phone);
       return [
         {
           whatsappId: message.id,
           fromBusiness,
           sentAt: message.timestamp,
-          status: message.history_context?.status?.toLowerCase() ?? null,
+          status: message.history_context?.status ?? null,
           ...contentOf(message, messageElement),
         },
       ];
@@ -453,22 +496,25 @@ function readHistory(field: string, value: Record<string, unknown>, out: Read[])
       continue;
     }
     const { phase, chunk_order: chunkOrder, progress } = chunk.metadata;
-    out.push({
-      kind: "history",
-      phase,
-      chunkOrder,
-      progress,
-      threads: threadsOf(field, chunk.threads, out),
-    });
+    // The chunk first, then what of it did not read.
+    const unread: Read[] = [];
+    const threads = threadsOf(field, businessNumberOf(value), chunk.threads, unread);
+    out.push({ kind: "history", phase, chunkOrder, progress, threads }, ...unread);
   }
-  // History media comes in the `history` field, as messages.
+  // History media comes later in the `history` field: the user's as messages, the business's as echoes.
   const contactOf = contactsOf(field, value, out);
-  for (const element of listAt(field, value, "messages", out)) {
+  const media = [
+    ...listAt(field, value, "messages", out).map((element) => ({ element, fromBusiness: false })),
+    ...listAt(field, value, "message_echoes", out).map((element) => ({
+      element,
+      fromBusiness: true,
+    })),
+  ];
+  for (const { element, fromBusiness } of media) {
     const media = readElement(field, metaEcho, element, out);
     if (!media) {
       continue;
     }
-    const fromBusiness = media.to !== undefined || media.to_user_id !== undefined;
     const [phone, userId] = fromBusiness
       ? [media.to, media.to_user_id]
       : [media.from, media.from_user_id];
@@ -517,11 +563,15 @@ function accountEventOf(update: z.infer<typeof metaAccountUpdate>): Read | null 
   const { event, restriction_info: restrictions = [], ban_info: ban } = update;
   switch (event) {
     case "ACCOUNT_RESTRICTION": {
+      if (restrictions.length === 0) {
+        return { kind: "unrestricted" };
+      }
       const held = restrictions.filter(
         (restriction) => restriction.restriction_type === "RESTRICTED_BIZ_INITIATED_MESSAGING",
       );
-      if (held.length === 0) {
-        return { kind: "unrestricted" };
+      // Another kind of restriction has no event of the contract's: it reaches the product unread.
+      if (held.length < restrictions.length) {
+        return null;
       }
       const expirations = held.map((restriction) => restriction.expiration);
       const until = expirations.every((expiration) => expiration !== undefined)
@@ -568,7 +618,12 @@ function readAccountChange(field: string, value: Record<string, unknown>, out: R
     }
     case "template_category_update": {
       const update = readElement(field, metaCategoryUpdate, value, out);
-      const category = update && (update.new_category ?? update.correct_category);
+      // A move done names the new category; a warning, the category the template will move to.
+      const category =
+        update &&
+        (update.previous_category !== undefined
+          ? update.new_category
+          : (update.correct_category ?? update.new_category));
       if (update && category) {
         out.push({
           kind: "templateCategory",
@@ -594,7 +649,11 @@ function readAccountChange(field: string, value: Record<string, unknown>, out: R
     }
     case "phone_number_quality_update": {
       const update = readElement(field, metaQualityUpdate, value, out);
-      const limit = update && (update.max_daily_conversations_per_business ?? update.current_limit);
+      // A throughput upgrade is not a messaging limit.
+      const limit =
+        update &&
+        update.event !== "THROUGHPUT_UPGRADE" &&
+        (update.max_daily_conversations_per_business ?? update.current_limit);
       if (limit) {
         out.push({ kind: "messagingLimit", limit });
       } else if (update) {
@@ -608,15 +667,15 @@ function readAccountChange(field: string, value: Record<string, unknown>, out: R
   }
 }
 
-const readers: Record<
+const readers = new Map<
   string,
   (field: string, value: Record<string, unknown>, out: Read[]) => void
-> = {
-  messages: readMessages,
-  smb_message_echoes: readEchoes,
-  history: readHistory,
-  smb_app_state_sync: readStateSync,
-};
+>([
+  ["messages", readMessages],
+  ["smb_message_echoes", readEchoes],
+  ["history", readHistory],
+  ["smb_app_state_sync", readStateSync],
+]);
 
 /** Where a change goes: its number for a change about one number, else its account. */
 function routeOf(raw: unknown, accountId: string | undefined): Route | null {
@@ -642,7 +701,7 @@ function readChange(
   }
   const { field, value } = change.data;
   const read: Read[] = [];
-  (readers[field] ?? readAccountChange)(field, value, read);
+  (readers.get(field) ?? readAccountChange)(field, value, read);
   return { route, read };
 }
 

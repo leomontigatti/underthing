@@ -460,7 +460,7 @@ describe("coexistence's history", () => {
                 whatsappId: "wamid.H1",
                 fromBusiness: true,
                 sentAt: 1_739_230_955_000,
-                status: "read",
+                status: "READ",
                 type: "text",
                 text: "Su turno es mañana",
                 payload: JSON.stringify(fromBusiness),
@@ -469,7 +469,7 @@ describe("coexistence's history", () => {
                 whatsappId: "wamid.H2",
                 fromBusiness: false,
                 sentAt: 1_739_230_970_000,
-                status: "played",
+                status: "PLAYED",
                 type: "media_placeholder",
                 text: null,
                 payload: JSON.stringify(placeholder),
@@ -499,9 +499,9 @@ describe("coexistence's history", () => {
     );
 
     const events = deliveredTo(connection.customerId)[0]?.events ?? [];
-    expect(events.map((event) => event.kind)).toEqual(["rejected", "history"]);
+    expect(events.map((event) => event.kind)).toEqual(["history", "rejected"]);
     expect(
-      events[1]?.kind === "history" && events[1].threads[0]?.messages.map((m) => m.whatsappId),
+      events[0]?.kind === "history" && events[0].threads[0]?.messages.map((m) => m.whatsappId),
     ).toEqual(["wamid.H4"]);
   });
 
@@ -712,7 +712,7 @@ describe("the account's news", () => {
     const account = connection.businessAccountId;
     const body = `{"object":"whatsapp_business_account","entry":[{"id":"${account}","changes":[
       {"field":"message_template_status_update","value":{"event":"REJECTED","message_template_id":12345678901234567890,"reason":"NONE"}},
-      {"field":"template_category_update","value":{"message_template_id":12345678901234567891,"correct_category":"MARKETING"}}]}]}`;
+      {"field":"template_category_update","value":{"message_template_id":12345678901234567891,"new_category":"UTILITY","correct_category":"MARKETING"}}]}]}`;
 
     await postWebhook(body);
 
@@ -725,5 +725,200 @@ describe("the account's news", () => {
         category: "MARKETING",
       },
     ]);
+  });
+});
+
+describe("edge cases", () => {
+  it("answers 405 to a method other than GET and POST", async () => {
+    const put = await exports.default.fetch(
+      new Request("https://channel.test/whatsapp/webhook", { method: "PUT" }),
+    );
+
+    expect(put.status).toBe(405);
+  });
+
+  it("rejects a timestamp that is not Unix seconds, and an edit, revoke or text without its object", async () => {
+    const connection = await connectInDirectory();
+    const elements = [
+      { ...textMessage("wamid.1", "hola"), timestamp: null },
+      { ...textMessage("wamid.2", "hola"), timestamp: "" },
+      { from: "549351", id: "wamid.3", timestamp: "1765000000", type: "edit" },
+      { from: "549351", id: "wamid.4", timestamp: "1765000000", type: "revoke" },
+      { from: "549351", id: "wamid.5", timestamp: "1765000000", type: "text" },
+    ];
+
+    await postWebhook(webhookOf(numberChange(connection, "messages", { messages: elements })));
+
+    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    expect(events.map((event) => event.kind === "rejected" && event.issues)).toEqual([
+      ["timestamp"],
+      ["timestamp"],
+      ["edit"],
+      ["revoke"],
+      ["text"],
+    ]);
+  });
+
+  it("rejects a list that is not a list, an entry without changes, and Meta's errors about the number", async () => {
+    const connection = await connectInDirectory();
+    const error = { code: 131060, title: "This message is currently unavailable." };
+
+    await postWebhook({
+      object: "whatsapp_business_account",
+      entry: [
+        { id: connection.businessAccountId },
+        {
+          id: connection.businessAccountId,
+          changes: [
+            numberChange(connection, "messages", { messages: { not: "a list" }, errors: [error] }),
+          ].map(({ field, value }) => ({ field, value })),
+        },
+      ],
+    });
+
+    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    expect(events.map((event) => event.kind === "rejected" && event.issues)).toEqual([
+      ["messages"],
+      ["errors"],
+    ]);
+  });
+
+  it("reads a field named like a property of every object as one it does not read", async () => {
+    const connection = await connectInDirectory();
+    const body = `{"object":"whatsapp_business_account","entry":[{"id":"${connection.businessAccountId}","changes":[{"field":"__proto__","value":{"a":1}},{"field":"constructor","value":{"b":2}}]}]}`;
+
+    const response = await postWebhook(body);
+
+    expect(response.status).toBe(200);
+    expect(
+      deliveredTo(connection.customerId)[0]?.events.map(
+        (event) => event.kind === "rejected" && event.field,
+      ),
+    ).toEqual(["__proto__", "constructor"]);
+  });
+
+  it("names a status's recipient as the contacts block does", async () => {
+    const connection = await connectInDirectory();
+
+    await postWebhook(
+      webhookOf(
+        numberChange(connection, "messages", {
+          contacts: [{ wa_id: "5493514440000", user_id: "AR.111", profile: { username: "laura" } }],
+          statuses: [
+            { id: "wamid.S", status: "read", timestamp: "1765000001", recipient_user_id: "AR.111" },
+          ],
+        }),
+      ),
+    );
+
+    const [status] = deliveredTo(connection.customerId)[0]?.events ?? [];
+    expect(status?.kind === "status" && status.recipient).toEqual({
+      phone: "+5493514440000",
+      userId: "AR.111",
+      username: "laura",
+    });
+  });
+
+  it("lifts a restriction only when Meta lists none, and hands over one of another kind", async () => {
+    const connection = await connectInDirectory();
+    const account = connection.businessAccountId;
+    const otherKind = {
+      event: "ACCOUNT_RESTRICTION",
+      restriction_info: [
+        { restriction_type: "RESTRICTED_CUSTOMER_INITIATED_MESSAGING", expiration: 1 },
+      ],
+    };
+
+    await postWebhook(
+      webhookOf(
+        {
+          account,
+          field: "account_update",
+          value: { event: "ACCOUNT_RESTRICTION", restriction_info: [] },
+        },
+        { account, field: "account_update", value: otherKind },
+        {
+          account,
+          field: "account_update",
+          value: { event: "DISABLED_UPDATE", ban_info: { waba_ban_state: "REINSTATE" } },
+        },
+        {
+          account,
+          field: "message_template_status_update",
+          value: { event: "REJECTED", message_template_id: "7", reason: "INVALID_FORMAT" },
+        },
+        {
+          account,
+          field: "phone_number_quality_update",
+          value: { event: "UPGRADE", max_daily_conversations_per_business: 10000 },
+        },
+        {
+          account,
+          field: "phone_number_quality_update",
+          value: { event: "THROUGHPUT_UPGRADE", current_limit: "TIER_10K" },
+        },
+      ),
+    );
+
+    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+      { kind: "unrestricted" },
+      expect.objectContaining({ kind: "rejected", element: JSON.stringify(otherKind) }),
+      { kind: "reinstated" },
+      { kind: "templateStatus", metaId: "7", event: "REJECTED", reason: "INVALID_FORMAT" },
+      { kind: "messagingLimit", limit: "10000" },
+      expect.objectContaining({ kind: "rejected", field: "phone_number_quality_update" }),
+    ]);
+  });
+
+  it("reads history media the business sent, which comes as an echo in the history field", async () => {
+    const connection = await connectInDirectory();
+    const echo = {
+      from: "15550783881",
+      to_user_id: "AR.111",
+      id: "wamid.HB",
+      timestamp: "1738796547",
+      type: "image",
+      image: { mime_type: "image/jpeg", id: "1" },
+    };
+
+    await postWebhook(webhookOf(numberChange(connection, "history", { message_echoes: [echo] })));
+
+    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+      expect.objectContaining({
+        kind: "historyMedia",
+        fromBusiness: true,
+        user: { phone: null, userId: "AR.111", username: null },
+      }),
+    ]);
+  });
+
+  it("hands over a history error that is not a refusal to share it", async () => {
+    const connection = await connectInDirectory();
+
+    await postWebhook(
+      webhookOf(numberChange(connection, "history", { history: [{ errors: [{ code: 1 }] }] })),
+    );
+
+    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+      expect.objectContaining({ kind: "rejected", issues: ["errors"] }),
+    ]);
+  });
+
+  it("logs no word of a product's refusal, which could quote content", async () => {
+    const error = vi.spyOn(console, "error");
+    const connection = await connectInDirectory();
+    fakeProduct.answers.set(connection.customerId, {
+      ok: false,
+      reason: "no pude guardar: me duele la muela",
+    });
+
+    await postWebhook(
+      webhookOf(
+        numberChange(connection, "messages", { messages: [textMessage("wamid.A", "hola")] }),
+      ),
+    );
+
+    expect(JSON.stringify(error.mock.calls)).not.toContain("muela");
+    error.mockRestore();
   });
 });

@@ -2,7 +2,7 @@ import { contractVersion } from "@underthing/contract";
 import type { ChannelEvent, ChannelProduct, DeliveryResult } from "@underthing/contract";
 
 import type { Customer } from "./directory.ts";
-import { errorClass, log } from "./log.ts";
+import { log } from "./log.ts";
 
 // The products the channel serves, each a Worker bound to this one as
 // `PRODUCT_<NAME>` (`wrangler.jsonc`), whose `ChannelProduct` entrypoint
@@ -40,15 +40,17 @@ export async function deliver(
     log.error("delivery", "no binding for the product", { product });
     return { ok: false, reason: "noProductBinding" };
   }
-  let result: DeliveryResult;
+  // The product's reason and error are its own words, which could quote content: not logged.
+  let result: DeliveryResult | undefined;
   try {
     result = await binding.deliverWhatsappEvents({ contractVersion, customerId, events });
-  } catch (error) {
-    log.error("delivery", "the product threw", { product, customerId, error: errorClass(error) });
+  } catch {
+    log.error("delivery", "the product threw", { product, customerId });
     return { ok: false, reason: "threw" };
   }
-  if (!result.ok) {
-    log.error("delivery", "the product refused", { product, customerId, reason: result.reason });
+  if (result?.ok !== true) {
+    log.error("delivery", "the product did not store the delivery", { product, customerId });
+    return { ok: false, reason: "refused" };
   }
   return result;
 }
