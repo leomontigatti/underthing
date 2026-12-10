@@ -19,7 +19,6 @@ function channel(
   return env[binding];
 }
 
-/** A fresh customer, with a number and account of its own. */
 function freshCustomer() {
   return { customerId: `customer-${freshId()}`, phoneNumberId: freshId(), accountId: freshId() };
 }

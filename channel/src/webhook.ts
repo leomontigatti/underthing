@@ -83,7 +83,6 @@ async function eventsByCustomer(env: Cloudflare.Env, changes: ReadChange[]) {
   return { byCustomer: [...byCustomer.values()], unrouted };
 }
 
-/** Serves `/whatsapp/webhook`. */
 export async function handleWebhook(request: Request, env: Cloudflare.Env): Promise<Response> {
   if (request.method === "GET") {
     return answerHandshake(

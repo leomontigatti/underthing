@@ -49,7 +49,6 @@ const syncWindowMs = 24 * 60 * 60_000;
 /** How long an event outside a webhook call is retried, as Meta retries a webhook call. */
 const outboxWindowMs = 7 * 24 * 60 * 60_000;
 
-/** The wait before attempt `attempts + 1`: 30 seconds, doubling, at most an hour. */
 function backoffMs(attempts: number) {
   return Math.min(30_000 * 2 ** attempts, 60 * 60_000);
 }
@@ -509,7 +508,6 @@ export class WhatsappConnection extends DurableObject {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
       const row = this.#row();
-      // Only the connection that user's signup made, and not one made after Meta signed the request.
       const ours =
         row !== null &&
         row.meta_user_id === metaUserId &&
@@ -826,7 +824,6 @@ export function isConnectionEvent(event: ChannelEvent): event is ConnectionEvent
   return isConnectionKind.has(event.kind);
 }
 
-/** The customer's connection object. */
 export function connectionOf(env: Cloudflare.Env, customer: Customer) {
   return env.CONNECTIONS.get(
     env.CONNECTIONS.idFromName(JSON.stringify([customer.product, customer.customerId])),

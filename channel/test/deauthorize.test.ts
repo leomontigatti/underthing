@@ -53,7 +53,6 @@ function deauthorize(signed: string) {
   );
 }
 
-/** A fresh customer signed up by the Meta user `metaUserId`. */
 async function connectedBy(metaUserId: string) {
   const customerId = `customer-${freshId()}`;
   const [phoneNumberId, accountId] = [freshId(), freshId()];

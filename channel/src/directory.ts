@@ -7,10 +7,8 @@ import { DurableObject } from "cloudflare:workers";
 // object writes it as the customer connects and disconnects
 // (`connection.ts`); the webhook reads it (`webhook.ts`).
 
-/** The name of the one directory object. */
 export const directoryName = "whatsapp-directory";
 
-/** A product's customer. */
 export interface Customer {
   product: string;
   customerId: string;

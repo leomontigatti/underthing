@@ -17,7 +17,6 @@ export const LEGAL = {
   // The owner chose not to publish a street address.
 } as const;
 
-/** How to reach underthing; a fact left out shows a TODO marker or nothing (`contact.ts`). */
 interface Contact {
   email?: string;
   phone?: string;
@@ -37,8 +36,7 @@ export const LAST_UPDATED = {
 
 export type Lang = "es" | "en";
 
-// Each page and its translation. Drives hreflang links, the language switch
-// and the sitemap.
+// Shared by the hreflang links, the language switch and the sitemap.
 export const ROUTES = {
   home: { es: "/", en: "/en" },
   privacy: { es: "/privacidad", en: "/en/privacy" },

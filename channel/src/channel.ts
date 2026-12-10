@@ -27,7 +27,6 @@ import { secretOf } from "./secrets.ts";
 // cannot reach another's customers; each customer's calls run in its
 // connection's object (`connection.ts`), where its token stays.
 
-/** What a product's binding to the channel sets: its name, and the contract version it speaks. */
 export interface ChannelProps {
   product: string;
   contractVersion: number;
