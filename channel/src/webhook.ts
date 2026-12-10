@@ -50,7 +50,7 @@ function ownerFinder(env: Cloudflare.Env) {
 interface CustomerEvents {
   customer: Customer;
   events: ChannelEvent[];
-  /** Each change's with the route it came by. */
+  /** The connection's events, grouped by the route of the change they came in. */
   connectionChanges: { route: Route; events: ConnectionEvent[] }[];
 }
 

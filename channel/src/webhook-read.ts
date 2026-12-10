@@ -207,7 +207,7 @@ function issuesOf(error: z.ZodError) {
   return error.issues.map((issue) => issue.path.map(String).join("."));
 }
 
-/** Reads `element` with `schema`, or rejects it. */
+/** `element` read with `schema`; or null, with its rejection added to `out`. */
 function readOrRejectElement<T>(
   field: string,
   schema: z.ZodType<T>,

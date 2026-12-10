@@ -66,7 +66,7 @@ async function connected(
   return { ...customer, connection: result.connection };
 }
 
-/** Swaps Meta's routes, keeping the calls made so far. */
+/** A new fake Meta with `routes`; the earlier fake keeps the calls it saw. */
 function replaceMetaRoutes(routes: Parameters<typeof fakeMeta>[0]) {
   meta?.restore();
   meta = fakeMeta(routes);

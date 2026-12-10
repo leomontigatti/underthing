@@ -18,7 +18,6 @@ beforeEach(() => {
   fakeProduct.reset();
 });
 
-/** The events the fake product stored for `customerId`, each delivery's in turn. */
 function deliveriesForCustomer(customerId: string) {
   return fakeProduct.deliveries.filter((delivery) => delivery.customerId === customerId);
 }

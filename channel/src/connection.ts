@@ -252,13 +252,13 @@ export class WhatsappConnection extends DurableObject {
     try {
       const joined = await this.#joinNumber(cipher, token, phoneNumberId, finish);
       if (!joined.ok) {
-        await this.#restoreDirectoryMapping(customer, previous);
+        await this.#restoreDirectoryMapping(directory, customer, previous);
         return joined;
       }
       sealedToken = await cipher.seal(token, "accessToken");
       this.#storeConnection(finish, onboarded, sealedToken);
     } catch (error) {
-      await this.#restoreDirectoryMapping(customer, previous);
+      await this.#restoreDirectoryMapping(directory, customer, previous);
       throw error;
     }
     this.#cachedToken = { sealed: sealedToken, token };
@@ -372,8 +372,11 @@ export class WhatsappConnection extends DurableObject {
   }
 
   /** Maps the customer's earlier number again, or none; logged when another customer took it meanwhile. */
-  async #restoreDirectoryMapping(customer: Customer, previous: ConnectionRow | null) {
-    const directory = directoryOf(this.env);
+  async #restoreDirectoryMapping(
+    directory: ReturnType<typeof directoryOf>,
+    customer: Customer,
+    previous: ConnectionRow | null,
+  ) {
     try {
       const restored = previous
         ? await directory.claim({
@@ -499,11 +502,11 @@ export class WhatsappConnection extends DurableObject {
    */
   noteEvents(
     customer: Customer,
-    notes: { route: Route; events: ConnectionEvent[] }[],
+    connectionChanges: { route: Route; events: ConnectionEvent[] }[],
   ): Promise<void> {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
-      for (const { route, events } of notes) {
+      for (const { route, events } of connectionChanges) {
         this.#note(route, events);
       }
     });
