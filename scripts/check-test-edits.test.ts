@@ -79,10 +79,15 @@ describe("test-protection gate", () => {
         `channel/test/booking.test.ts: adds \`.${weakener}\` (0 on origin/main, 1 here).`,
       ]);
     }
-    const shorthand = twoCases.replace('it("refuses', 'it("refuses", { skip }, () => {}); it("x');
-    expect(
-      testEditProblems([{ before: file(path, twoCases), after: file(path, shorthand) }]),
-    ).toEqual(["channel/test/booking.test.ts: adds `.skip` (0 on origin/main, 1 here)."]);
+    for (const options of ["{ skip }", "{ retry: f(1, 2), skip }", "{ timeout: 1, skip: true }"]) {
+      const weakened = twoCases.replace(
+        'it("refuses',
+        `it("refuses", ${options}, () => {}); it("x`,
+      );
+      expect(
+        testEditProblems([{ before: file(path, twoCases), after: file(path, weakened) }]),
+      ).toEqual(["channel/test/booking.test.ts: adds `.skip` (0 on origin/main, 1 here)."]);
+    }
     const inert = [
       "{ skip: false }",
       "{ skip: 0 }",

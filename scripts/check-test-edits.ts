@@ -285,13 +285,6 @@ function weakensAsValue(token: Token | undefined): boolean {
 // Names that leave a test running as an option's value: `{ skip: false }`.
 const inertNames = new Set(["false", "null", "undefined"]);
 
-// Whether the token at `index` names a weakening option: a key right after `{`
-// or `,`, either shorthand (`{ skip }`) or with a value that is `true` or an
-// expression (`{ skip: !process.env.CI }` starts with a punctuator, `{ skip: ci }`
-// with a name). A number or a string is read as test data, such as `{ skip: 0 }`
-// in a count. A heuristic: it misses a quoted key, a truthy number and options
-// passed as a variable, and counts a matching key in a test's own data, which the
-// owner's label settles.
 // The bracket that opens the group `index` sits in, or undefined at the top level.
 function enclosingOpen(tokens: Token[], index: number): string | undefined {
   let depth = 0;
@@ -306,6 +299,13 @@ function enclosingOpen(tokens: Token[], index: number): string | undefined {
   return undefined;
 }
 
+// Whether the token at `index` names a weakening option: a key right after `{`
+// or `,`, either shorthand (`{ skip }`) or with a value that is `true` or an
+// expression (`{ skip: !process.env.CI }` starts with a punctuator, `{ skip: ci }`
+// with a name). A number or a string is read as test data, such as `{ skip: 0 }`
+// in a count. A heuristic: it misses a quoted key, a truthy number and options
+// passed as a variable, and counts a matching key in a test's own data, which the
+// owner's label settles.
 function isOptionWeakenerAt(tokens: Token[], index: number): boolean {
   const token = tokens[index];
   const previous = tokens[index - 1]?.text;
