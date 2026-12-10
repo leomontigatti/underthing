@@ -1,6 +1,7 @@
-// No Worker script: every request is answered from ./dist. Other names in the
-// zone, such as panel.underthing.dev, are not this Worker's: never add them
-// here.
+// No Worker script: every request is answered from ./dist. underthing.dev is
+// the Worker's custom domain, so Cloudflare manages its DNS record and
+// certificate. Other names in the zone, such as panel.underthing.dev, are not
+// this Worker's: never add them here.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "underthing-site",

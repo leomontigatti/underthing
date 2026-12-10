@@ -147,6 +147,7 @@ const metaHistoryErrors = z.looseObject({
   errors: z.array(z.looseObject({ code: z.number() })).min(1),
 });
 
+/** Meta's error code when the business declined to share its history. */
 const historyDeclinedCode = 2593109;
 
 const metaStateSync = z.looseObject({
@@ -686,6 +687,7 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
           out.push(rejected(field, value, ["restriction_info"]));
         }
       } else if (update) {
+        // An event the channel does not read yet reaches the product unread, as `rejected`.
         out.push(rejected(field, value, ["event"]));
       }
       return;
@@ -705,6 +707,7 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
       return;
     }
     default:
+      // A field the channel does not read yet reaches the product unread, as `rejected`.
       out.push(rejected(field, value, ["field"]));
   }
 }
