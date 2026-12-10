@@ -30,8 +30,9 @@ pnpm types:generate   # after a wrangler.jsonc or wrangler change
 ```
 
 `pnpm dev` reads a local Secrets Store, empty at first: create each secret in
-it with the same `wrangler secrets-store secret create` command without
-`--remote`, or the webhook answers 500.
+it with `pnpm exec wrangler secrets-store secret create <store-id> --name <name>
+--scopes workers`, without `--remote`, where `<store-id>` is the `store_id` in
+`wrangler.jsonc` (the binding reads that store), or the webhook answers 500.
 
 ## Decisions
 
