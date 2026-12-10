@@ -1,24 +1,23 @@
----
 // Data deletion instructions. Meta's app settings may point here
 // ("Data deletion instructions URL"). Keep /en/data-deletion in step.
-import Base from "../layouts/Base.astro";
-import Contact from "../components/Contact.astro";
-import { LAST_UPDATED, ROUTES } from "../site";
----
+import { contact } from "../contact.ts";
+import { html, type Page } from "../html.ts";
+import { LAST_UPDATED, ROUTES } from "../site.ts";
 
-<Base
-  lang="es"
-  route="deletion"
-  title="Eliminación de datos"
-  description="Cómo pedir que se eliminen tus datos de la aplicación de underthing."
->
+export const page: Page = {
+  lang: "es",
+  route: "deletion",
+  title: "Eliminación de datos",
+  description:
+    "Cómo pedir que se eliminen tus datos de la aplicación de underthing.",
+  body: html`
   <h1>Cómo pedir que se eliminen tus datos</h1>
-  <p class="muted">Última actualización: <time datetime={LAST_UPDATED.iso}>{LAST_UPDATED.es}</time></p>
+  <p class="muted">Última actualización: <time datetime="${LAST_UPDATED.iso}">${LAST_UPDATED.es}</time></p>
 
   <h2>Si sos paciente de un consultorio</h2>
   <p>
     Tus datos los decide tu consultorio (lo explicamos en la
-    <a href={ROUTES.privacy.es}>política de privacidad</a>). Tenés dos caminos:
+    <a href="${ROUTES.privacy.es}">política de privacidad</a>). Tenés dos caminos:
   </p>
   <ol>
     <li>
@@ -26,7 +25,7 @@ import { LAST_UPDATED, ROUTES } from "../site";
       hables con ellos habitualmente.
     </li>
     <li>
-      <strong>O escribinos</strong> a <Contact lang="es" /> con el asunto
+      <strong>O escribinos</strong> a ${contact("es")} con el asunto
       "Eliminación de datos" e incluí:
       <ul>
         <li>tu nombre;</li>
@@ -44,7 +43,7 @@ import { LAST_UPDATED, ROUTES } from "../site";
   <h2>Si sos parte del personal de un consultorio</h2>
   <p>
     Pedile al administrador de tu consultorio que dé de baja tu cuenta, o
-    escribinos a <Contact lang="es" /> desde el email de tu cuenta, con el asunto
+    escribinos a ${contact("es")} desde el email de tu cuenta, con el asunto
     "Eliminación de datos". Eliminamos tu cuenta, tus datos de inicio de sesión y
     la vinculación con Telegram.
   </p>
@@ -79,4 +78,5 @@ import { LAST_UPDATED, ROUTES } from "../site";
     Decilo en el mismo chat de WhatsApp o avisale al consultorio: no te va a
     llegar ningún mensaje más que inicie el consultorio.
   </p>
-</Base>
+  `,
+};

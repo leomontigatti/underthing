@@ -20,8 +20,12 @@ job is Meta business verification (and WhatsApp Tech Provider): Meta checks that
 the site shows the same legal identity as the verification documents, over
 HTTPS, and the Meta app needs a public privacy policy URL.
 
-Astro, static output, no client JavaScript. Served by a Cloudflare Worker with
-static assets only (no Worker script).
+Plain HTML written by a TypeScript build script (`site/src/build.ts`, run by
+Node with no framework), no client JavaScript. Each page is a module in
+`site/src/pages/` whose body is an `html` template (`site/src/html.ts`, which
+escapes every value); `site/src/layout.ts` wraps it in the head, header and
+footer and inlines `site/src/styles/site.css`. Served by a Cloudflare Worker
+with static assets only (no Worker script).
 
 ### Pages
 
@@ -43,12 +47,12 @@ app is offered to practices beyond the first one.
 ```sh
 pnpm install        # at the root, once
 cd site
-pnpm dev            # http://localhost:4321
 pnpm build          # static site in dist/
-pnpm check          # astro check (types)
+pnpm check          # tsc (types)
 pnpm check:html     # validate dist/**/*.html (run after build)
 pnpm check:todos    # fail if the build still shows a TODO marker
 pnpm preview        # build, then serve dist/ through the Worker (wrangler dev, local)
+                    # http://localhost:8787
 ```
 
 Missing facts (contact email, AI provider...) render as yellow `TODO` markers

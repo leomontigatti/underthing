@@ -1,21 +1,20 @@
----
 // DRAFT — NEEDS REVIEW BY COUNSEL before it is relied on. Written by the
 // developer, not a lawyer. In particular: the international-transfer basis
 // (Ley 25.326 art. 12), Telegram's place for handoffs, retention periods, and
 // where Workers AI runs inference. Keep /en/privacy in step with this page.
-import Base from "../layouts/Base.astro";
-import Contact from "../components/Contact.astro";
-import { LAST_UPDATED, LEGAL, ROUTES } from "../site";
----
+import { contact } from "../contact.ts";
+import { html, type Page } from "../html.ts";
+import { LAST_UPDATED, LEGAL, ROUTES } from "../site.ts";
 
-<Base
-  lang="es"
-  route="privacy"
-  title="Política de privacidad"
-  description="Cómo underthing trata los datos personales en su aplicación para consultorios de salud."
->
+export const page: Page = {
+  lang: "es",
+  route: "privacy",
+  title: "Política de privacidad",
+  description:
+    "Cómo underthing trata los datos personales en su aplicación para consultorios de salud.",
+  body: html`
   <h1>Política de privacidad</h1>
-  <p class="muted">Última actualización: <time datetime={LAST_UPDATED.iso}>{LAST_UPDATED.es}</time></p>
+  <p class="muted">Última actualización: <time datetime="${LAST_UPDATED.iso}">${LAST_UPDATED.es}</time></p>
 
   <p>
     Esta política explica qué datos personales trata la aplicación de underthing
@@ -26,9 +25,9 @@ import { LAST_UPDATED, LEGAL, ROUTES } from "../site";
 
   <h2>1. Quiénes somos</h2>
   <p>
-    underthing es el nombre comercial de <strong>{LEGAL.name}</strong>, CUIT
-    {LEGAL.cuit}, {LEGAL.country} ("underthing", "nosotros"). Contacto:
-    <Contact lang="es" />.
+    underthing es el nombre comercial de <strong>${LEGAL.name}</strong>, CUIT
+    ${LEGAL.cuit}, ${LEGAL.country} ("underthing", "nosotros"). Contacto:
+    ${contact("es")}.
   </p>
 
   <h2>2. El consultorio decide; underthing trata los datos por su cuenta</h2>
@@ -206,13 +205,13 @@ import { LAST_UPDATED, LEGAL, ROUTES } from "../site";
     </li>
   </ul>
   <p>
-    Para escribirnos: <Contact lang="es" />. Vamos a pedirte lo necesario para
+    Para escribirnos: ${contact("es")}. Vamos a pedirte lo necesario para
     confirmar que sos la persona titular de los datos. El acceso se responde
     dentro de los 10 días corridos y la rectificación o supresión dentro de los 5
     días hábiles (artículos 14 y 16 de la Ley 25.326). La supresión puede no
     alcanzar datos que el consultorio deba conservar por ley, como la historia
     clínica. Para pedir que se eliminen tus datos, mirá también las
-    <a href={ROUTES.deletion.es}>instrucciones de eliminación de datos</a>.
+    <a href="${ROUTES.deletion.es}">instrucciones de eliminación de datos</a>.
   </p>
   <p>
     Si sos paciente y no querés recibir más mensajes que inicie el consultorio
@@ -247,6 +246,7 @@ import { LAST_UPDATED, LEGAL, ROUTES } from "../site";
 
   <h2>12. Contacto</h2>
   <p>
-    {LEGAL.name} (underthing), CUIT {LEGAL.cuit}. <Contact lang="es" />.
+    ${LEGAL.name} (underthing), CUIT ${LEGAL.cuit}. ${contact("es")}.
   </p>
-</Base>
+  `,
+};

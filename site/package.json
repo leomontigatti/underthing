@@ -3,19 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "check": "astro check",
+    "build": "node src/build.ts",
+    "check": "tsc --noEmit",
     "check:todos": "node scripts/check-todos.mjs",
-    "preview": "astro build && wrangler dev",
-    "deploy": "astro build && node scripts/check-todos.mjs && wrangler deploy",
-    "check:html": "html-validate \"dist/**/*.html\""
-  },
-  "dependencies": {
-    "astro": "^7.4.0"
+    "check:html": "html-validate \"dist/**/*.html\"",
+    "preview": "node src/build.ts && wrangler dev",
+    "deploy": "node src/build.ts && node scripts/check-todos.mjs && wrangler deploy"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
+    "@types/node": "^22.0.0",
     "html-validate": "^11.18.0",
     "typescript": "^6.0.0",
     "wrangler": "^4.150.0"
