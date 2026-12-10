@@ -107,8 +107,8 @@ export interface MessageStatus {
  * happened (the webhook entry's time), since contract 1.1. Meta repeats a
  * whole call, so an older event can arrive after a newer one. A product that
  * keeps state from these events compares `at` per thing it updates, not per
- * event kind: per template (`metaId`) for `templateStatus` and
- * `templateCategory`; for the account, `restricted`, `unrestricted` and
+ * event kind: per template (`metaId`) and per kind for `templateStatus` and
+ * `templateCategory`, which are separate facts; for the account, `restricted`, `unrestricted` and
  * `otherRestrictions` together, since all set its restrictions; `disabled`
  * and `reinstated` together; `messagingLimit` on its own; and
  * `partnerRemoved`, `accountOffboarded` and `accountReconnected` together,
@@ -116,8 +116,10 @@ export interface MessageStatus {
  * the newest it applied for that thing. Meta's time is whole seconds, so two
  * events can tie: a tie is applied, in the order the events arrive (one
  * `account_update` gives its `restricted` or `unrestricted` and its
- * `otherRestrictions` the same `at`). Without `at` (a channel before 1.1) it
- * applies events in the order they arrive.
+ * `otherRestrictions` the same `at`). A new connection starts afresh: an
+ * account event whose `at` is before the connection's `connectedAt` is about
+ * an earlier connection, and is dropped. Without `at` (a channel before 1.1)
+ * it applies events in the order they arrive.
  */
 export interface EventTime {
   /** Unix milliseconds. */
