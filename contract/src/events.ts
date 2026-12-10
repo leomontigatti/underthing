@@ -50,6 +50,8 @@ export interface IncomingMessage extends MessageContent {
 /**
  * A message was edited: `originalId`'s content is now this. By the user, or,
  * on a coexistence number, by the business in the WhatsApp Business app.
+ * `type` is the edited message's own type, never `edit`: a caption edited on
+ * a photo comes as `image`, with the new caption as `text`.
  */
 export interface EditedMessage extends MessageContent {
   kind: "edit";
@@ -108,6 +110,12 @@ export interface TemplateStatus {
   event: string;
   /** Meta's reason, such as `INVALID_FORMAT`; `null` for none or `NONE`. */
   reason: string | null;
+  /**
+   * When Meta says it happened (the webhook entry's time), Unix milliseconds;
+   * absent from a channel before contract 1.1. Meta repeats a call, so a
+   * product may drop an event older than the last of its kind it applied.
+   */
+  at?: number;
 }
 
 /** Meta moved a template to another category, or warns that it will (`previousCategory` is `null`). */
@@ -116,19 +124,43 @@ export interface TemplateCategory {
   metaId: string;
   previousCategory: string | null;
   category: string;
+  /**
+   * When Meta says it happened (the webhook entry's time), Unix milliseconds;
+   * absent from a channel before contract 1.1. Meta repeats a call, so a
+   * product may drop an event older than the last of its kind it applied.
+   */
+  at?: number;
 }
 
 /**
  * Meta's news about the number or its account: business-started messages
- * restricted until a time (`null`: until Meta lifts it) or no longer, the
- * account disabled or reinstated, a new messaging limit.
+ * restricted until a time (Unix milliseconds; `null`: until Meta lifts it) or
+ * no longer, the account disabled or reinstated, a new messaging limit, and
+ * the restrictions of other kinds in force (`otherRestrictions`, since 1.1).
+ * Each carries `at` from contract 1.1 (see `TemplateStatus.at`).
  */
-export type NumberEvent =
+export type NumberEvent = (
   | { kind: "restricted"; until: number | null }
   | { kind: "unrestricted" }
   | { kind: "disabled" }
   | { kind: "reinstated" }
-  | { kind: "messagingLimit"; limit: string };
+  | { kind: "messagingLimit"; limit: string }
+  | OtherRestrictions
+) & { at?: number };
+
+/**
+ * The restrictions in force on the account other than business-started
+ * messaging (which `restricted` and `unrestricted` carry), as Meta lists them
+ * in one `account_update`: each by Meta's word, such as
+ * `RESTRICTED_CUSTOMER_INITIATED_MESSAGING` or
+ * `RESTRICTED_ADD_PHONE_NUMBER_ACTION`, until a time (Unix milliseconds;
+ * `null`: until Meta lifts it). An empty list: none is in force any longer.
+ * Since contract 1.1; a channel before it delivered these as `rejected`.
+ */
+export interface OtherRestrictions {
+  kind: "otherRestrictions";
+  restrictions: { type: string; until: number | null }[];
+}
 
 /**
  * underthing no longer serves the customer's account: the customer removed it,
@@ -141,11 +173,23 @@ export interface PartnerRemoved {
   reason: string | null;
   /** Meta's word: `USER` or `SYSTEM`. */
   initiatedBy: string | null;
+  /**
+   * When Meta says it happened (the webhook entry's time), Unix milliseconds;
+   * absent from a channel before contract 1.1. Meta repeats a call, so a
+   * product may drop an event older than the last of its kind it applied.
+   */
+  at?: number;
 }
 
 /** A coexistence number left the platform (the connection's state becomes `offboarded`) or came back to it (`connected` again). */
 export interface AccountLifecycle {
   kind: "accountOffboarded" | "accountReconnected";
+  /**
+   * When Meta says it happened (the webhook entry's time), Unix milliseconds;
+   * absent from a channel before contract 1.1. Meta repeats a call, so a
+   * product may drop an event older than the last of its kind it applied.
+   */
+  at?: number;
 }
 
 /**
@@ -223,7 +267,10 @@ export interface ContactChange {
  */
 export interface RejectedElement {
   kind: "rejected";
-  /** The SHA-256 of `field` and `element`, hex: the same element delivered again has the same key. */
+  /**
+   * The SHA-256, as lowercase hex, of `JSON.stringify([field, element])`: the
+   * same element delivered again has the same key.
+   */
   key: string;
   /** The webhook field it came in, such as `messages`. */
   field: string | null;
@@ -270,7 +317,8 @@ export type DeliveryResult = { ok: true } | { ok: false; reason: string };
 
 /**
  * What a product's Worker exports for underthing to call, through
- * underthing's service binding to it. It stores what it is handed and
+ * underthing's service binding to it: a `WorkerEntrypoint` named
+ * `ChannelProduct`, the name underthing's `wrangler.jsonc` binds. It stores what it is handed and
  * returns; the work that follows runs later, on the product's own time.
  * A kind it does not know is ignored, not refused.
  */
