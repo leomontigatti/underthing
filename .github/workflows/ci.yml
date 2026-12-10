@@ -1,7 +1,8 @@
 # CI for underthing. It runs on each PR to `main` and on each push to `main`.
 # Two jobs, both meant to be required on `main` (branch protection is a repo
 # setting, not a file here, so renaming a job does not update it):
-#   - checks      : secrets scan, the type check of every package, the
+#   - checks      : secrets scan, an audit of the production dependencies,
+#                   the type check of every package, the
 #                   channel's tests in workerd, and the site's build, HTML
 #                   validation and TODO check.
 #   - actions-gate: zizmor and actionlint over the workflows, and zizmor over
@@ -45,7 +46,8 @@ jobs:
       # credential. Rules in `.gitleaks.toml`. The scope is the PR's own
       # commits (`origin/main..HEAD`); on a push to main it is the pushed
       # commits (`before..HEAD`), since the squash commit a merge writes is
-      # one no PR run scanned.
+      # one no PR run scanned. A manual run from `main` has an empty range and
+      # scans nothing: for a full scan, run `gitleaks git` locally.
       - name: gitleaks (secrets in this PR's commits, or in a push to main)
         env:
           PUSHED_FROM: ${{ github.event_name == 'push' && github.event.before || '' }}
@@ -66,6 +68,11 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Advisories in what the Workers ship: production dependencies only, high
+      # and critical. Tooling (wrangler, vitest) runs on a developer's machine
+      # and in CI, and moves with the dependency updates. The production tree is
+      # a few packages, so the whole of it is audited, not only this PR's change.
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm check
       # The channel's tests, in workerd (Miniflare, local): Meta and the
       # products are faked, so no secret or account is needed.
