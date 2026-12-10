@@ -338,6 +338,8 @@ export class WhatsappConnection extends DurableObject {
     }
     this.#opened = { sealed: sealedToken, token };
     if (mode === "coexistence") {
+      // The alarm first, so a restart during Meta's calls still wakes the stored syncs.
+      await this.#scheduleAlarm();
       await this.#retrySyncs();
       await this.#scheduleAlarm();
     }
@@ -447,43 +449,49 @@ export class WhatsappConnection extends DurableObject {
    * delivered: a removal fails it and drops its token, an offboarding holds it
    * until it reconnects, and a new limit is kept.
    */
-  noteEvents(customer: Customer, route: Route, events: ChannelEvent[]): Promise<void> {
+  noteEvents(customer: Customer, notes: { route: Route; events: ChannelEvent[] }[]): Promise<void> {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
-      // Only for the connection the change was about: a signup may have replaced it meanwhile.
-      const row = this.#row();
-      const ours =
-        row !== null &&
-        ("number" in route
-          ? route.number === row.phone_number_id
-          : route.account === row.business_account_id);
-      if (!ours) {
-        return;
-      }
-      for (const event of events) {
-        switch (event.kind) {
-          case "partnerRemoved":
-            this.#fail(event.reason);
-            break;
-          case "accountOffboarded":
-            // Only a coexistence number leaves the platform this way.
-            this.#sql.exec(
-              "UPDATE connection SET state = 'offboarded' WHERE state = 'connected' AND mode = 'coexistence'",
-            );
-            break;
-          case "accountReconnected":
-            this.#sql.exec(
-              "UPDATE connection SET state = 'connected' WHERE state = 'offboarded' AND access_token IS NOT NULL",
-            );
-            break;
-          case "messagingLimit":
-            this.#sql.exec("UPDATE connection SET messaging_limit = ?", event.limit);
-            break;
-          default:
-            break;
-        }
+      for (const { route, events } of notes) {
+        this.#note(route, events);
       }
     });
+  }
+
+  /** One change's events, only for the connection the change was about: a signup may have replaced it. */
+  #note(route: Route, events: ChannelEvent[]) {
+    const row = this.#row();
+    const ours =
+      row !== null &&
+      ("number" in route
+        ? route.number === row.phone_number_id
+        : route.account === row.business_account_id);
+    if (!ours) {
+      return;
+    }
+    for (const event of events) {
+      switch (event.kind) {
+        case "partnerRemoved":
+          this.#fail(event.reason);
+          break;
+        case "accountOffboarded":
+          // Only a coexistence number leaves the platform this way.
+          this.#sql.exec(
+            "UPDATE connection SET state = 'offboarded' WHERE state = 'connected' AND mode = 'coexistence'",
+          );
+          break;
+        case "accountReconnected":
+          this.#sql.exec(
+            "UPDATE connection SET state = 'connected' WHERE state = 'offboarded' AND access_token IS NOT NULL",
+          );
+          break;
+        case "messagingLimit":
+          this.#sql.exec("UPDATE connection SET messaging_limit = ?", event.limit);
+          break;
+        default:
+          break;
+      }
+    }
   }
 
   /**
@@ -759,25 +767,29 @@ export class WhatsappConnection extends DurableObject {
       if (sync.next_at > now) {
         continue;
       }
-      const sending = customer ? await this.#sending(customer) : null;
-      const current =
-        sending && "token" in sending && sending.row.connected_at === sync.connected_at;
-      if (!current || now - sync.connected_at > syncWindowMs) {
+      if (now - sync.connected_at > syncWindowMs) {
         log.warn("connection", "a coexistence sync was not taken in its window", {
           syncType: sync.sync_type,
         });
         this.#sql.exec("DELETE FROM pending_sync WHERE sync_type = ?", sync.sync_type);
         continue;
       }
+      // Its next attempt is set first, so a throw below waits its backoff rather than spinning.
+      this.#sql.exec(
+        "UPDATE pending_sync SET attempts = attempts + 1, next_at = ? WHERE sync_type = ?",
+        now + backoffMs(sync.attempts),
+        sync.sync_type,
+      );
+      const sending = customer ? await this.#sending(customer) : null;
+      const current =
+        sending && "token" in sending && sending.row.connected_at === sync.connected_at;
+      if (!current) {
+        this.#sql.exec("DELETE FROM pending_sync WHERE sync_type = ?", sync.sync_type);
+        continue;
+      }
       const outcome = await this.#trySync(sending, sending.row.phone_number_id, sync.sync_type);
       if (outcome !== "retry") {
         this.#sql.exec("DELETE FROM pending_sync WHERE sync_type = ?", sync.sync_type);
-      } else {
-        this.#sql.exec(
-          "UPDATE pending_sync SET attempts = attempts + 1, next_at = ? WHERE sync_type = ?",
-          now + backoffMs(sync.attempts),
-          sync.sync_type,
-        );
       }
     }
   }

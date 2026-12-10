@@ -717,8 +717,11 @@ describe("what the reviews found", () => {
     });
 
     const stub = connectionOf(env, { product: "fake", customerId });
-    await stub.noteEvents({ product: "fake", customerId }, { account: accountId }, [
-      { kind: "partnerRemoved", reason: null, initiatedBy: null },
+    await stub.noteEvents({ product: "fake", customerId }, [
+      {
+        route: { account: accountId },
+        events: [{ kind: "partnerRemoved", reason: null, initiatedBy: null }],
+      },
     ]);
 
     expect((await channel().connection(customerId))?.state).toBe("connected");
@@ -803,5 +806,62 @@ describe("what the reviews found", () => {
     expect(error).toMatch(/another host/);
     expect(media.calls[0]?.query.get("phone_number_id")).toBe(phoneNumberId);
     expect(media.paths()).toEqual(["GET /779", "GET https://lookaside.fbsbx.com/a"]);
+  });
+
+  it("does not fail a new signup for a late refusal, even when Meta gave the same token again", async () => {
+    const { customerId, phoneNumberId, accountId } = await connected();
+    let resigned = false;
+    metaNow({
+      ...signupRoutes(accountId, phoneNumberId),
+      [`POST /${phoneNumberId}/messages`]: async () => {
+        if (!resigned) {
+          resigned = true;
+          await channel().finishSignup(customerId, cloudApiFinish(accountId, phoneNumberId));
+        }
+        return metaError(190, "Error validating access token");
+      },
+    });
+
+    await channel().sendText(customerId, { to: { phone: "+1" }, text: "x" });
+
+    expect((await channel().connection(customerId))?.state).toBe("connected");
+  });
+
+  it("gives back the media host's refusal as Meta's, without failing the connection", async () => {
+    const { customerId } = await connected();
+    metaNow({
+      "GET /780": () => json({ url: "https://lookaside.fbsbx.com/c", mime_type: "image/jpeg" }),
+      "GET https://lookaside.fbsbx.com/c": () => new Response("gone", { status: 404 }),
+    });
+
+    const result = await channel().openMedia(customerId, "780", null);
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "metaRefused",
+      metaError: { code: null, message: "Meta's media host answered 404" },
+    });
+    expect((await channel().connection(customerId))?.state).toBe("connected");
+  });
+
+  it("maps nothing when a signup throws after claiming the number", async () => {
+    const customer = freshCustomer();
+    meta = fakeMeta({
+      ...signupRoutes(customer.accountId, customer.phoneNumberId),
+      [`POST /${customer.accountId}/subscribed_apps`]: () => {
+        throw new Error("network down");
+      },
+    });
+
+    const error = await failure(
+      channel().finishSignup(
+        customer.customerId,
+        cloudApiFinish(customer.accountId, customer.phoneNumberId),
+      ),
+    );
+
+    expect(error).toMatch(/network down/);
+    expect(await directoryOf(env).ownerOfNumber(customer.phoneNumberId)).toBeNull();
+    expect(await channel().connection(customer.customerId)).toBeNull();
   });
 });

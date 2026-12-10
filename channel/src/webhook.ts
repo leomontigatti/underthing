@@ -121,8 +121,8 @@ export async function handleWebhook(request: Request, env: Cloudflare.Env): Prom
   const results = await Promise.all(
     byCustomer.map(async ({ customer, events, notes }) => {
       // What the events change in the connection first, so the product reads it changed.
-      for (const { route, events: changing } of notes) {
-        await connectionOf(env, customer).noteEvents(customer, route, changing);
+      if (notes.length > 0) {
+        await connectionOf(env, customer).noteEvents(customer, notes);
       }
       return deliver(env, customer, events);
     }),

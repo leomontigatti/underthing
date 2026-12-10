@@ -40,5 +40,7 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ["test/**/*.test.ts"] },
+  // One file at a time: every file shares the one directory object, and files run side by side
+  // left a directory call hanging now and then.
+  test: { include: ["test/**/*.test.ts"], fileParallelism: false },
 });
