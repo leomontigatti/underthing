@@ -1,6 +1,6 @@
 import type { ChannelEvent } from "@underthing/contract";
 
-import { connectionOf, isConnectionEvent } from "./connection.ts";
+import { connectionOf, isAccountEvent, isConnectionEvent, predatesSignup } from "./connection.ts";
 import type { ConnectionEvent } from "./connection.ts";
 import { directoryOf } from "./directory.ts";
 import type { Customer } from "./directory.ts";
@@ -110,11 +110,19 @@ export async function handleWebhook(request: Request, env: Cloudflare.Env): Prom
   }
   const results = await Promise.all(
     byCustomer.map(async ({ customer, events, connectionChanges }) => {
-      // What the events change in the connection first, so the product reads it changed.
-      if (connectionChanges.length > 0) {
-        await connectionOf(env, customer).noteEvents(customer, connectionChanges);
+      if (connectionChanges.length === 0 && !events.some(isAccountEvent)) {
+        return deliver(env, customer, events);
       }
-      return deliver(env, customer, events);
+      // What the events change in the connection first, so the product reads it changed.
+      const signupBeganAt = await connectionOf(env, customer).noteEvents(
+        customer,
+        connectionChanges,
+      );
+      return deliver(
+        env,
+        customer,
+        events.filter((event) => !predatesSignup(event, signupBeganAt)),
+      );
     }),
   );
   return new Response(null, { status: results.every((result) => result.ok) ? 200 : 500 });

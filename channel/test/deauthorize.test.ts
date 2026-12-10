@@ -75,13 +75,10 @@ describe("Meta's deauthorize callback", () => {
     const userId = freshId();
     const customerId = await connectedBy(userId);
     const bystander = await connectedBy(freshId());
+    const issuedAt = nextWholeSecond();
 
     const response = await deauthorize(
-      await signedRequest({
-        algorithm: "HMAC-SHA256",
-        issued_at: nextWholeSecond(),
-        user_id: userId,
-      }),
+      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: issuedAt, user_id: userId }),
     );
     await runDurableObjectAlarm(connectionOf(env, { product: "fake", customerId }));
     await vi.waitFor(() => expect(fakeProduct.deliveries).toHaveLength(1));
@@ -93,7 +90,9 @@ describe("Meta's deauthorize callback", () => {
       {
         contractVersion: 1,
         customerId,
-        events: [{ kind: "partnerRemoved", reason: null, initiatedBy: "USER" }],
+        events: [
+          { kind: "partnerRemoved", reason: null, initiatedBy: "USER", at: issuedAt * 1000 },
+        ],
       },
     ]);
   });

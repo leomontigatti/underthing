@@ -6,6 +6,8 @@ import { fakeProduct } from "./fake-product.ts";
 import { secretValues } from "./secrets.ts";
 import {
   connectInDirectory,
+  entryAt,
+  entrySeconds,
   freshId,
   metaSignature,
   numberChange,
@@ -648,6 +650,7 @@ describe("the account's news", () => {
       entry: [
         {
           id: freshId(),
+          time: entrySeconds,
           changes: [
             {
               field: "account_update",
@@ -661,6 +664,7 @@ describe("the account's news", () => {
         },
         {
           id: connection.businessAccountId,
+          time: entrySeconds,
           changes: [
             { field: "account_update", value: { event: "ACCOUNT_OFFBOARDED" } },
             { field: "account_update", value: { event: "ACCOUNT_RECONNECTED" } },
@@ -670,9 +674,14 @@ describe("the account's news", () => {
     });
 
     expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
-      { kind: "partnerRemoved", reason: "PRIMARY_INACTIVITY", initiatedBy: "SYSTEM" },
-      { kind: "accountOffboarded" },
-      { kind: "accountReconnected" },
+      {
+        kind: "partnerRemoved",
+        reason: "PRIMARY_INACTIVITY",
+        initiatedBy: "SYSTEM",
+        at: entryAt,
+      },
+      { kind: "accountOffboarded", at: entryAt },
+      { kind: "accountReconnected", at: entryAt },
     ]);
   });
 
@@ -704,9 +713,10 @@ describe("the account's news", () => {
     );
 
     expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
-      { kind: "restricted", until: 1_765_100_000_000 },
-      { kind: "disabled" },
-      { kind: "messagingLimit", limit: "TIER_1K" },
+      { kind: "restricted", until: 1_765_100_000_000, at: entryAt },
+      { kind: "otherRestrictions", restrictions: [], at: entryAt },
+      { kind: "disabled", at: entryAt },
+      { kind: "messagingLimit", limit: "TIER_1K", at: entryAt },
       expect.objectContaining({
         kind: "rejected",
         field: "account_update",
@@ -718,19 +728,26 @@ describe("the account's news", () => {
   it("keeps a template's id as Meta's digits, past JavaScript's safe integers", async () => {
     const connection = await connectInDirectory();
     const account = connection.businessAccountId;
-    const body = `{"object":"whatsapp_business_account","entry":[{"id":"${account}","changes":[
+    const body = `{"object":"whatsapp_business_account","entry":[{"id":"${account}","time":${entrySeconds},"changes":[
       {"field":"message_template_status_update","value":{"event":"REJECTED","message_template_id":12345678901234567890,"reason":"NONE"}},
       {"field":"template_category_update","value":{"message_template_id":12345678901234567891,"new_category":"UTILITY","correct_category":"MARKETING"}}]}]}`;
 
     await postWebhook(body);
 
     expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
-      { kind: "templateStatus", metaId: "12345678901234567890", event: "REJECTED", reason: null },
+      {
+        kind: "templateStatus",
+        metaId: "12345678901234567890",
+        event: "REJECTED",
+        reason: null,
+        at: entryAt,
+      },
       {
         kind: "templateCategory",
         metaId: "12345678901234567891",
         previousCategory: null,
         category: "MARKETING",
+        at: entryAt,
       },
     ]);
   });
@@ -827,7 +844,7 @@ describe("edge cases", () => {
     });
   });
 
-  it("lifts a restriction only when Meta lists none, and hands over one of another kind", async () => {
+  it("lifts a restriction when Meta lists none of its kind, and lists those of other kinds", async () => {
     const connection = await connectInDirectory();
     const account = connection.businessAccountId;
     const otherKind = {
@@ -869,11 +886,23 @@ describe("edge cases", () => {
     );
 
     expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
-      { kind: "unrestricted" },
-      expect.objectContaining({ kind: "rejected", element: JSON.stringify(otherKind) }),
-      { kind: "reinstated" },
-      { kind: "templateStatus", metaId: "7", event: "REJECTED", reason: "INVALID_FORMAT" },
-      { kind: "messagingLimit", limit: "10000" },
+      { kind: "unrestricted", at: entryAt },
+      { kind: "otherRestrictions", restrictions: [], at: entryAt },
+      { kind: "unrestricted", at: entryAt },
+      {
+        kind: "otherRestrictions",
+        restrictions: [{ type: "RESTRICTED_CUSTOMER_INITIATED_MESSAGING", until: 1000 }],
+        at: entryAt,
+      },
+      { kind: "reinstated", at: entryAt },
+      {
+        kind: "templateStatus",
+        metaId: "7",
+        event: "REJECTED",
+        reason: "INVALID_FORMAT",
+        at: entryAt,
+      },
+      { kind: "messagingLimit", limit: "10000", at: entryAt },
       expect.objectContaining({ kind: "rejected", field: "phone_number_quality_update" }),
     ]);
   });
@@ -1002,7 +1031,7 @@ describe("edge cases, second round", () => {
     ]);
   });
 
-  it("keeps a restriction it reads beside one of another kind, which it hands over", async () => {
+  it("keeps a restriction it reads beside one of another kind, which it lists apart", async () => {
     const connection = await connectInDirectory();
     const value = {
       event: "ACCOUNT_RESTRICTION",
@@ -1017,8 +1046,12 @@ describe("edge cases, second round", () => {
     );
 
     expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
-      { kind: "restricted", until: 1_765_100_000_000 },
-      expect.objectContaining({ kind: "rejected", issues: ["restriction_info"] }),
+      { kind: "restricted", until: 1_765_100_000_000, at: entryAt },
+      {
+        kind: "otherRestrictions",
+        restrictions: [{ type: "RESTRICTED_ADD_PHONE_NUMBER_ACTION", until: 1_765_100_000_000 }],
+        at: entryAt,
+      },
     ]);
   });
 });
@@ -1053,7 +1086,8 @@ describe("edge cases, third round", () => {
 
     expect(response.status).toBe(200);
     expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
-      { kind: "restricted", until: 1_765_199_999_000 },
+      { kind: "restricted", until: 1_765_199_999_000, at: entryAt },
+      { kind: "otherRestrictions", restrictions: [], at: entryAt },
     ]);
   }, 60_000);
 
@@ -1100,6 +1134,66 @@ describe("edge cases, third round", () => {
     expect(events.map((event) => event.kind === "rejected" && event.issues)).toEqual([
       ["edit.message"],
       ["timestamp"],
+    ]);
+  });
+});
+
+describe("event times", () => {
+  it("times an account event by its entry, and one whose entry has no time by the call", async () => {
+    const connection = await connectInDirectory();
+    const account = connection.businessAccountId;
+    const timed = webhookOf({
+      account,
+      field: "account_update",
+      value: { event: "ACCOUNT_OFFBOARDED" },
+      time: 1_765_000_123,
+    });
+    const untimed = {
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: account,
+          changes: [{ field: "account_update", value: { event: "ACCOUNT_RECONNECTED" } }],
+        },
+      ],
+    };
+
+    await postWebhook(timed);
+    const before = Date.now();
+    await postWebhook(untimed);
+    const after = Date.now();
+
+    const [first, second] = deliveriesForCustomer(connection.customerId).map(
+      (delivery) => delivery.events[0],
+    );
+    expect(first).toEqual({ kind: "accountOffboarded", at: 1_765_000_123_000 });
+    expect(second?.kind).toBe("accountReconnected");
+    const at = second && "at" in second ? second.at : undefined;
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(after);
+  });
+
+  it("lists another kind of restriction with no end as until Meta lifts it", async () => {
+    const connection = await connectInDirectory();
+
+    await postWebhook(
+      webhookOf({
+        account: connection.businessAccountId,
+        field: "account_update",
+        value: {
+          event: "ACCOUNT_RESTRICTION",
+          restriction_info: [{ restriction_type: "RESTRICTED_ADD_PHONE_NUMBER_ACTION" }],
+        },
+      }),
+    );
+
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
+      { kind: "unrestricted", at: entryAt },
+      {
+        kind: "otherRestrictions",
+        restrictions: [{ type: "RESTRICTED_ADD_PHONE_NUMBER_ACTION", until: null }],
+        at: entryAt,
+      },
     ]);
   });
 });

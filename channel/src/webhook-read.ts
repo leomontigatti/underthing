@@ -43,8 +43,12 @@ const metaWebhook = z.object({
   entry: z.array(z.unknown()),
 });
 
-/** An entry: its id is the WhatsApp Business account's. */
-const metaEntry = z.looseObject({ id: z.string().optional(), changes: z.array(z.unknown()) });
+/** An entry: its id is the WhatsApp Business account's, its time when Meta says its changes happened. */
+const metaEntry = z.looseObject({
+  id: z.string().optional(),
+  time: seconds.optional().catch(undefined),
+  changes: z.array(z.unknown()),
+});
 
 const metaChange = z.looseObject({ field: z.string(), value: z.looseObject({}) });
 type ChangeValue = z.infer<typeof metaChange>["value"];
@@ -590,56 +594,68 @@ function readStateSync(field: string, value: ChangeValue, out: Read[]) {
   }
 }
 
-/** The events of an `account_update`; `null` for one the channel does not read. */
-function accountEventOf(update: z.infer<typeof metaAccountUpdate>): Read | null {
+/** Business-started messaging, the restriction `restricted` and `unrestricted` carry; the rest go in `otherRestrictions`. */
+const businessInitiated = "RESTRICTED_BIZ_INITIATED_MESSAGING";
+
+/** The latest of `expirations`; `null` when one of them has none (until Meta lifts it). */
+function latestOf(expirations: (number | undefined)[]): number | null {
+  // A loop, not `Math.max(...)`: the list can be longer than a call's arguments.
+  let until: number | null = null;
+  for (const expiration of expirations) {
+    if (expiration === undefined) {
+      return null;
+    }
+    until = Math.max(until ?? expiration, expiration);
+  }
+  return until;
+}
+
+/** The events of an `account_update`, at Meta's time `at`; `null` for one the channel does not read. */
+function accountEventsOf(update: z.infer<typeof metaAccountUpdate>, at: number): Read[] | null {
   const { event, restriction_info: restrictions = [], ban_info: ban } = update;
   switch (event) {
     case "ACCOUNT_RESTRICTION": {
-      if (restrictions.length === 0) {
-        return { kind: "unrestricted" };
-      }
-      const held = restrictions.filter(
-        (restriction) => restriction.restriction_type === "RESTRICTED_BIZ_INITIATED_MESSAGING",
-      );
-      // Another kind of restriction has no event of the contract's: it reaches the product unread.
-      if (held.length === 0) {
-        return null;
-      }
-      const expirations = held.map((restriction) => restriction.expiration);
-      // A loop, not `Math.max(...)`: the list can be longer than a call's arguments.
-      let until: number | null = null;
-      for (const expiration of expirations) {
-        if (expiration === undefined) {
-          until = null;
-          break;
-        }
-        until = Math.max(until ?? expiration, expiration);
-      }
-      return { kind: "restricted", until };
+      const held = restrictions.filter((one) => one.restriction_type === businessInitiated);
+      const others = restrictions
+        .filter((one) => one.restriction_type !== businessInitiated)
+        .map((one) => ({ type: one.restriction_type, until: one.expiration ?? null }));
+      return [
+        held.length === 0
+          ? { kind: "unrestricted", at }
+          : { kind: "restricted", until: latestOf(held.map((one) => one.expiration)), at },
+        // Every update lists all the restrictions in force, so an empty list lifts the others.
+        { kind: "otherRestrictions", restrictions: others, at },
+      ];
     }
     case "DISABLED_UPDATE":
       return ban?.waba_ban_state === "DISABLE"
-        ? { kind: "disabled" }
+        ? [{ kind: "disabled", at }]
         : ban?.waba_ban_state === "REINSTATE"
-          ? { kind: "reinstated" }
+          ? [{ kind: "reinstated", at }]
           : null;
     case "PARTNER_REMOVED":
-      return {
-        kind: "partnerRemoved",
-        reason: update.disconnection_info?.reason ?? null,
-        initiatedBy: update.disconnection_info?.initiated_by ?? null,
-      };
+      return [
+        {
+          kind: "partnerRemoved",
+          reason: update.disconnection_info?.reason ?? null,
+          initiatedBy: update.disconnection_info?.initiated_by ?? null,
+          at,
+        },
+      ];
     case "ACCOUNT_OFFBOARDED":
-      return { kind: "accountOffboarded" };
+      return [{ kind: "accountOffboarded", at }];
     case "ACCOUNT_RECONNECTED":
-      return { kind: "accountReconnected" };
+      return [{ kind: "accountReconnected", at }];
     default:
       return null;
   }
 }
 
-/** A change about the account: a template's status or category, or the number's limits and lifecycle. */
-function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
+/**
+ * A change about the account: a template's status or category, or the
+ * number's limits and lifecycle, each at `at`, Meta's time for its entry.
+ */
+function readAccountChange(field: string, value: ChangeValue, out: Read[], at: number) {
   switch (field) {
     case "message_template_status_update": {
       const status = readOrRejectElement(field, metaTemplateStatus, value, out);
@@ -650,6 +666,7 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
           metaId: status.message_template_id,
           event: status.event,
           reason,
+          at,
         });
       }
       return;
@@ -668,6 +685,7 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
           metaId: update.message_template_id,
           previousCategory: update.previous_category ?? null,
           category,
+          at,
         });
       } else if (update) {
         out.push(rejected(field, value, ["new_category"]));
@@ -676,15 +694,10 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
     }
     case "account_update": {
       const update = readOrRejectElement(field, metaAccountUpdate, value, out);
-      const event = update && accountEventOf(update);
-      if (event) {
-        out.push(event);
-        // A restriction of another kind beside it reaches the product unread too.
-        const others = (update.restriction_info ?? []).filter(
-          (one) => one.restriction_type !== "RESTRICTED_BIZ_INITIATED_MESSAGING",
-        );
-        if (event.kind === "restricted" && others.length > 0) {
-          out.push(rejected(field, value, ["restriction_info"]));
+      const events = update && accountEventsOf(update, at);
+      if (events) {
+        for (const event of events) {
+          out.push(event);
         }
       } else if (update) {
         // An event the channel does not read yet reaches the product unread, as `rejected`.
@@ -700,7 +713,7 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
         update.event !== "THROUGHPUT_UPGRADE" &&
         (update.max_daily_conversations_per_business ?? update.current_limit);
       if (limit) {
-        out.push({ kind: "messagingLimit", limit });
+        out.push({ kind: "messagingLimit", limit, at });
       } else if (update) {
         out.push(rejected(field, value, ["current_limit"]));
       }
@@ -736,7 +749,7 @@ interface ReadOne {
   read: Read[];
 }
 
-function readChange(raw: unknown, accountId: string | undefined): ReadOne {
+function readChange(raw: unknown, accountId: string | undefined, at: number): ReadOne {
   const route = routeOf(raw, accountId);
   const change = metaChange.safeParse(raw);
   if (!change.success) {
@@ -745,7 +758,12 @@ function readChange(raw: unknown, accountId: string | undefined): ReadOne {
   }
   const { field, value } = change.data;
   const read: Read[] = [];
-  (readers.get(field) ?? readAccountChange)(field, value, read);
+  const readNumberChange = readers.get(field);
+  if (readNumberChange) {
+    readNumberChange(field, value, read);
+  } else {
+    readAccountChange(field, value, read, at);
+  }
   return { route, read };
 }
 
@@ -830,6 +848,8 @@ export async function readWebhook(body: string): Promise<ReadChange[] | null> {
     return null;
   }
   const changes: ReadChange[] = [];
+  // An entry without its time takes the call's: never older than Meta's own.
+  const receivedAt = Date.now();
   for (const raw of payload.data.entry) {
     const entry = metaEntry.safeParse(raw);
     if (!entry.success) {
@@ -840,7 +860,7 @@ export async function readWebhook(body: string): Promise<ReadChange[] | null> {
       continue;
     }
     for (const rawChange of entry.data.changes) {
-      const { route, read } = readChange(rawChange, entry.data.id);
+      const { route, read } = readChange(rawChange, entry.data.id, entry.data.time ?? receivedAt);
       changes.push({ route, events: await keyed(read) });
     }
   }

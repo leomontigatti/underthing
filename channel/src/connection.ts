@@ -68,6 +68,7 @@ interface ConnectionRow {
   state: Connection["state"];
   failure_reason: string | null;
   connected_at: number;
+  signup_began_at: number;
   access_token: string | null;
   meta_user_id: string | null;
   [column: string]: SqlStorageValue;
@@ -78,6 +79,8 @@ const digits = /^\d+$/;
 /** Whether `finish` is what the signup popup gives, checked, since it comes from the product's browser. */
 function isSignupFinish(finish: SignupFinish): boolean {
   return (
+    typeof finish === "object" &&
+    finish !== null &&
     (finish.mode === "cloudApi" || finish.mode === "coexistence") &&
     typeof finish.code === "string" &&
     finish.code.length > 0 &&
@@ -115,6 +118,8 @@ export class WhatsappConnection extends DurableObject {
         state TEXT NOT NULL,
         failure_reason TEXT,
         connected_at INTEGER NOT NULL,
+        -- When the signup that made it began: account events from before it are an earlier connection's.
+        signup_began_at INTEGER NOT NULL,
         access_token TEXT,
         meta_user_id TEXT
       );
@@ -211,12 +216,14 @@ export class WhatsappConnection extends DurableObject {
   finishSignup(customer: Customer, finish: SignupFinish): Promise<SignupResult> {
     this.#bind(customer);
     if (!isSignupFinish(finish)) {
-      throw new TypeError("The signup's finish is not one Embedded Signup gives");
+      return Promise.resolve({ ok: false, reason: "invalidFinish" });
     }
     return this.#oneAtATime(() => this.#finishSignup(customer, finish));
   }
 
   async #finishSignup(customer: Customer, finish: SignupFinish): Promise<SignupResult> {
+    // Before Meta is first called: an account event Meta times after this is the new connection's.
+    const signupBeganAt = Date.now();
     const appId = this.env.META_APP_ID;
     if (!appId) {
       throw new Error("The signup settings are incomplete: check signupLaunch() first");
@@ -256,7 +263,7 @@ export class WhatsappConnection extends DurableObject {
         return joined;
       }
       sealedToken = await cipher.seal(token, "accessToken");
-      this.#storeConnection(finish, onboarded, sealedToken);
+      this.#storeConnection(finish, onboarded, sealedToken, signupBeganAt);
     } catch (error) {
       await this.#restoreDirectoryMapping(directory, customer, previous);
       throw error;
@@ -339,6 +346,7 @@ export class WhatsappConnection extends DurableObject {
       metaUserId: string | null;
     },
     sealedToken: string,
+    signupBeganAt: number,
   ) {
     const connectedAt = Date.now();
     this.ctx.storage.transactionSync(() => {
@@ -346,14 +354,16 @@ export class WhatsappConnection extends DurableObject {
       this.#sql.exec("DELETE FROM pending_sync");
       this.#sql.exec(
         `INSERT INTO connection (id, mode, phone_number_id, business_account_id, display_number,
-           messaging_limit, state, failure_reason, connected_at, access_token, meta_user_id)
-         VALUES (1, ?, ?, ?, ?, ?, 'connected', NULL, ?, ?, ?)`,
+           messaging_limit, state, failure_reason, connected_at, signup_began_at, access_token,
+           meta_user_id)
+         VALUES (1, ?, ?, ?, ?, ?, 'connected', NULL, ?, ?, ?, ?)`,
         finish.mode,
         number.phoneNumberId,
         finish.businessAccountId,
         number.displayNumber,
         number.messagingLimit,
         connectedAt,
+        signupBeganAt,
         sealedToken,
         number.metaUserId,
       );
@@ -498,17 +508,20 @@ export class WhatsappConnection extends DurableObject {
   /**
    * What a webhook call's events change in the connection, before they are
    * delivered: a removal fails it and drops its token, an offboarding holds it
-   * until it reconnects, and a new limit is kept.
+   * until it reconnects, and a new limit is kept. Returns when the current
+   * connection's signup began, or `null` with none: the webhook drops the
+   * account events from before it (`predatesSignup`).
    */
   noteEvents(
     customer: Customer,
     connectionChanges: { route: Route; events: ConnectionEvent[] }[],
-  ): Promise<void> {
+  ): Promise<number | null> {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
       for (const { route, events } of connectionChanges) {
         this.#note(route, events);
       }
+      return this.#row()?.signup_began_at ?? null;
     });
   }
 
@@ -524,6 +537,9 @@ export class WhatsappConnection extends DurableObject {
       return;
     }
     for (const event of events) {
+      if (predatesSignup(event, row.signup_began_at)) {
+        continue;
+      }
       switch (event.kind) {
         case "partnerRemoved":
           this.#fail(event.reason);
@@ -567,7 +583,12 @@ export class WhatsappConnection extends DurableObject {
       }
       // Failing and keeping the event happen together: no await between them.
       this.#fail(null);
-      await this.#enqueue({ kind: "partnerRemoved", reason: null, initiatedBy: "USER" });
+      await this.#enqueue({
+        kind: "partnerRemoved",
+        reason: null,
+        initiatedBy: "USER",
+        at: issuedAt,
+      });
     });
   }
 
@@ -869,6 +890,38 @@ const isConnectionKind = new Set<string>(connectionKinds);
 
 export function isConnectionEvent(event: ChannelEvent): event is ConnectionEvent {
   return isConnectionKind.has(event.kind);
+}
+
+/** The kinds of event Meta times by its entry (`EventTime`): the template, number and account events. */
+const accountKinds = new Set<string>([
+  "templateStatus",
+  "templateCategory",
+  "restricted",
+  "unrestricted",
+  "otherRestrictions",
+  "disabled",
+  "reinstated",
+  "messagingLimit",
+  "partnerRemoved",
+  "accountOffboarded",
+  "accountReconnected",
+]);
+
+/**
+ * Whether `event` is an account event from before the signup that began at
+ * `signupBeganAt`, so an earlier connection's. Meta's time is whole seconds,
+ * so an event in the signup's own second is the new connection's.
+ */
+export function predatesSignup(event: ChannelEvent, signupBeganAt: number | null): boolean {
+  if (signupBeganAt === null || !isAccountEvent(event)) {
+    return false;
+  }
+  const at = "at" in event ? event.at : undefined;
+  return at !== undefined && Math.floor(at / 1000) < Math.floor(signupBeganAt / 1000);
+}
+
+export function isAccountEvent(event: ChannelEvent): boolean {
+  return accountKinds.has(event.kind);
 }
 
 export function connectionOf(env: Cloudflare.Env, customer: Customer) {

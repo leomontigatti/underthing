@@ -1,12 +1,15 @@
 import type {
   MetaError,
   MetaRefusal,
+  OutcomeUnknown,
   Recipient,
   TemplateDraft,
   TemplateMessage,
   WhatsappUser,
 } from "@underthing/contract";
 import * as z from "zod";
+
+import { errorClass, log } from "./log.ts";
 
 // Meta's Graph API, the one small adapter over the WhatsApp Cloud API and
 // Embedded Signup's calls (ported from mirana's `graph-api.ts`). Every call
@@ -229,7 +232,10 @@ function addressOf(to: Recipient) {
   return "phone" in to ? { to: to.phone.replace(/^\+/, "") } : { recipient: to.userId };
 }
 
-export type Sent = { ok: true; messageId: string; recipient: WhatsappUser | null } | MetaRefusal;
+export type Sent =
+  | { ok: true; messageId: string; recipient: WhatsappUser | null }
+  | MetaRefusal
+  | OutcomeUnknown;
 
 /** What a message says, as the Graph API takes it beside its recipient. */
 type MessageContent =
@@ -249,21 +255,32 @@ async function sendMessage(
   to: Recipient,
   content: MessageContent,
 ): Promise<Sent> {
-  const answer = await call(`${id(phoneNumberId)}/messages`, token, {
-    method: "POST",
-    body: {
-      messaging_product: "whatsapp",
-      recipient_type: "individual",
-      ...addressOf(to),
-      ...content,
-    },
-  });
+  let answer: Answer;
+  try {
+    answer = await call(`${id(phoneNumberId)}/messages`, token, {
+      method: "POST",
+      body: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        ...addressOf(to),
+        ...content,
+      },
+    });
+  } catch (error) {
+    // No answer in time, or one that is neither Meta's acceptance nor its error: the message
+    // may have gone out, so the product must not send it again as if refused.
+    log.warn("graph-api", "a send's answer did not come or could not be read", {
+      error: errorClass(error),
+    });
+    return { ok: false, reason: "outcomeUnknown" };
+  }
   if (!answer.ok) {
     return answer;
   }
   const { messages: message, contacts: contact } = fieldsOf(sendAnswer, answer.body);
   if (typeof message?.id !== "string") {
-    throw new Error("The Graph API accepted a message without returning its id");
+    log.warn("graph-api", "Meta accepted a send without the message's id");
+    return { ok: false, reason: "outcomeUnknown" };
   }
   const phone = contact?.wa_id ?? null;
   const userId = contact?.user_id ?? null;
