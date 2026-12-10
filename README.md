@@ -8,7 +8,7 @@ underthing's code, as a pnpm workspace:
 | ----------- | -------------------------------------------------------------------- | ------------------- |
 | `site/`     | The website at <https://underthing.dev>                              | `underthing-site`   |
 | `channel/`  | The WhatsApp channel service products use (coming)                   | `underthing-channel` |
-| `contract/` | The types of the channel's contract with each product (coming)       | none                |
+| `contract/` | The types of the channel's contract with each product                | none                |
 
 Install once at the root with `pnpm install`; run a package's scripts from its
 folder.

@@ -1,0 +1,16 @@
+{
+  "name": "@underthing/contract",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The types of underthing's WhatsApp channel contract with each product",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.0"
+  }
+}
