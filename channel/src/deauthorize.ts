@@ -1,7 +1,7 @@
 import { connectionOf } from "./connection.ts";
 import { directoryOf } from "./directory.ts";
 import { errorClass, log } from "./log.ts";
-import { signedRequestPayload } from "./secrets.ts";
+import { secretOf, signedRequestPayload } from "./secrets.ts";
 
 // Meta's deauthorize callback (`/meta/deauthorize`), the address Meta calls
 // when a business removes underthing's app: a form with a `signed_request`,
@@ -16,9 +16,8 @@ export async function handleDeauthorize(request: Request, env: Cloudflare.Env): 
   if (request.method !== "POST") {
     return new Response(null, { status: 405 });
   }
-  if (!env.META_APP_SECRET) {
-    return new Response(null, { status: 404 });
-  }
+  // A secret the store lacks throws, a 500.
+  const appSecret = await secretOf(env.META_APP_SECRET, "META_APP_SECRET");
   let signedRequest: string | null;
   try {
     const form = await request.formData();
@@ -27,7 +26,7 @@ export async function handleDeauthorize(request: Request, env: Cloudflare.Env): 
   } catch {
     signedRequest = null;
   }
-  const payload = signedRequest && (await signedRequestPayload(signedRequest, env.META_APP_SECRET));
+  const payload = signedRequest && (await signedRequestPayload(signedRequest, appSecret));
   if (!payload) {
     return new Response(null, { status: 401 });
   }

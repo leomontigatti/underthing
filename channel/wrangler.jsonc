@@ -29,15 +29,36 @@
   "services": [
     { "binding": "PRODUCT_MIRANA", "service": "mirana", "entrypoint": "ChannelProduct" },
   ],
-  // Secrets, never here (`wrangler secret put`):
+  // Secrets, from the account's Secrets Store (README.md § The channel), each
+  // created with the scope `workers`. The store id is the account's one store:
+  // `wrangler secrets-store store list --remote`. A secret the store lacks
+  // makes reading it throw, so the call it serves fails with a 500.
   // META_APP_SECRET: signs Meta's webhook calls and deauthorize requests, and
-  //   exchanges a signup's code. Without it the webhook answers 404.
+  //   exchanges a signup's code.
   // WHATSAPP_VERIFY_TOKEN: the token set with the callback in Meta's dashboard,
-  //   for the webhook's GET handshake. Without it the handshake answers 404.
+  //   for the webhook's GET handshake.
   // CHANNEL_ENCRYPTION_KEY: 32 random bytes in base64, from which each
   //   connection's key is derived to seal its token and PIN.
-  // Configuration, set the same way so a deploy does not drop it:
-  // META_APP_ID and WHATSAPP_SIGNUP_CONFIG_ID (the Facebook Login for Business
-  //   configuration that runs Embedded Signup). Without them, or the app
-  //   secret, `signupLaunch()` returns null.
+  "secrets_store_secrets": [
+    {
+      "binding": "META_APP_SECRET",
+      "store_id": "STORE_ID",
+      "secret_name": "underthing-channel-meta-app-secret",
+    },
+    {
+      "binding": "WHATSAPP_VERIFY_TOKEN",
+      "store_id": "STORE_ID",
+      "secret_name": "underthing-channel-whatsapp-verify-token",
+    },
+    {
+      "binding": "CHANNEL_ENCRYPTION_KEY",
+      "store_id": "STORE_ID",
+      "secret_name": "underthing-channel-encryption-key",
+    },
+  ],
+  // Configuration, not secret (the signup page hands both to the browser), set
+  // as the Worker's own secrets (`wrangler secret put`) so a deploy does not
+  // drop them: META_APP_ID and WHATSAPP_SIGNUP_CONFIG_ID (the Facebook Login
+  // for Business configuration that runs Embedded Signup). Without them
+  // `signupLaunch()` returns null.
 }

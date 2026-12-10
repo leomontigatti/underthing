@@ -1,10 +1,11 @@
 import { env, exports } from "cloudflare:workers";
 
 import { directoryOf } from "../src/directory.ts";
+import { secretValues } from "./secrets.ts";
 
 // What the tests send as Meta, and the connections they set up in the directory.
 
-export const appSecret = "the-app-secret";
+export const appSecret = secretValues.META_APP_SECRET;
 
 const encoder = new TextEncoder();
 

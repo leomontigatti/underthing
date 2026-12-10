@@ -131,8 +131,9 @@ what each file does is in [`channel/README.md`](channel/README.md).
 
 ```sh
 cd channel
-pnpm check   # tsc
+pnpm check   # generated runtime types up to date, then tsc
 pnpm test    # Vitest in workerd
+pnpm types:generate   # after a wrangler.jsonc or wrangler change
 ```
 
 ### Deploy (not done yet; each step needs the owner's go-ahead)
@@ -150,17 +151,29 @@ again through the channel before Meta's callback moves.
 1. mirana deploys under its own name, `mirana`, at its own address,
    exporting its `ChannelProduct` entrypoint, without its binding to the
    channel yet.
-2. Deploy the channel with its secrets in the same step, so no Worker runs
-   without them: write them to a file outside the repository and run
+2. Create the channel's secrets in the account's Secrets Store (one store per
+   account; `pnpm exec wrangler secrets-store store list --remote`, or
+   `pnpm exec wrangler secrets-store store create <name> --remote` if there
+   is none), each with the scope `workers`:
+   `pnpm exec wrangler secrets-store secret create <store-id> --name <name>
+   --scopes workers --remote`, which prompts for the value, so it stays out
+   of the shell's history. The names are the `secret_name`s in
+   `channel/wrangler.jsonc`: the Meta app's secret, the webhook's verify
+   token (a new random string) and the encryption key
+   (`openssl rand -base64 32`). Then set the store's id as `store_id` in
+   `channel/wrangler.jsonc` (an id, not a secret) and commit it. The deploying
+   token needs the "Account Secrets Store Edit" permission (or the Secrets
+   Store Deployer role).
+3. Deploy the channel with its configuration in the same step, so no Worker
+   runs without it: write `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID` to a
+   file outside the repository and run
    `pnpm exec wrangler deploy --secrets-file <file>` in `channel/`. The
-   secrets are `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (a new random
-   string) and `CHANNEL_ENCRYPTION_KEY` (`openssl rand -base64 32`), with the
-   configuration `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID`. The deploy
-   binds `mirana` and attaches `channel.underthing.dev` as its custom domain,
-   which creates its DNS record: read `~/.t3/projects/infra/README.md` and
-   `AGENTS.md` first. Delete the file afterwards.
-3. mirana adds its binding to `underthing-channel` and redeploys.
-4. In Meta's app dashboard:
+   deploy binds the store's secrets and `mirana`, and attaches
+   `channel.underthing.dev` as its custom domain, which creates its DNS
+   record: read `~/.t3/projects/infra/README.md` and `AGENTS.md` first.
+   Delete the file afterwards.
+4. mirana adds its binding to `underthing-channel` and redeploys.
+5. In Meta's app dashboard:
    - WhatsApp → Configuration: callback URL
      `https://channel.underthing.dev/whatsapp/webhook` with the new verify
      token; subscribe the fields `messages`, `smb_message_echoes`, `history`,
@@ -170,8 +183,8 @@ again through the channel before Meta's callback moves.
      `https://channel.underthing.dev/meta/deauthorize`; add mirana's address
      to the allowed domains for the JavaScript SDK (mirana's page launches
      Embedded Signup).
-5. Connect a test number through mirana and check that a message reaches it,
+6. Connect a test number through mirana and check that a message reaches it,
    and that removing the app from the test business fails the connection
    (`channel/README.md` § Decisions: the deauthorize callback's user id is
    not confirmed by Meta's documentation).
-6. Delete the old `underthing` Worker once nothing reaches it.
+7. Delete the old `underthing` Worker once nothing reaches it.

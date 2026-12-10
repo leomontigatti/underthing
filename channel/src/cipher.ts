@@ -26,11 +26,8 @@ function bytesOf(base64: string) {
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 }
 
-/** The customer's cipher; throws when the Worker's key is missing or too short, so nothing is stored in clear. */
-export async function cipherFor(secret: string | undefined, customer: Customer): Promise<Cipher> {
-  if (!secret) {
-    throw new Error("CHANNEL_ENCRYPTION_KEY is not set");
-  }
+/** The customer's cipher from the Worker's key; throws when the key is too short, so nothing is stored in clear. */
+export async function cipherFor(secret: string, customer: Customer): Promise<Cipher> {
   const master = bytesOf(secret);
   if (master.length < 32) {
     throw new Error("CHANNEL_ENCRYPTION_KEY must be at least 32 bytes, in base64");

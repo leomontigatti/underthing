@@ -10,14 +10,8 @@ export default defineConfig({
       main: "./test/worker.ts",
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-        bindings: {
-          META_APP_ID: "1234567890",
-          META_APP_SECRET: "the-app-secret",
-          WHATSAPP_VERIFY_TOKEN: "the-verify-token",
-          WHATSAPP_SIGNUP_CONFIG_ID: "987654321",
-          // A made-up key, 32 bytes in base64.
-          CHANNEL_ENCRYPTION_KEY: btoa("k".repeat(32)),
-        },
+        // The Secrets Store secrets come from `wrangler.jsonc`, their values from `test/secrets.ts`.
+        bindings: { META_APP_ID: "1234567890", WHATSAPP_SIGNUP_CONFIG_ID: "987654321" },
         serviceBindings: {
           PRODUCT_FAKE: { name: "underthing-channel", entrypoint: "FakeProduct" },
           // The channel as products reach it: the fake product's binding, and two it must refuse.
@@ -42,5 +36,9 @@ export default defineConfig({
   ],
   // One file at a time: every file shares the one directory object, and files run side by side
   // left a directory call hanging now and then.
-  test: { include: ["test/**/*.test.ts"], fileParallelism: false },
+  test: {
+    include: ["test/**/*.test.ts"],
+    setupFiles: ["./test/secrets.ts"],
+    fileParallelism: false,
+  },
 });

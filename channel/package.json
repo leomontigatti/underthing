@@ -4,9 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "check": "tsc --noEmit",
+    "check": "pnpm check:worker-types && tsc --noEmit",
     "test": "vitest --run",
-    "types": "wrangler types --include-env=false src/runtime.d.ts"
+    "types:generate": "rm -f worker-configuration.d.ts && wrangler types --include-env=false",
+    "check:worker-types": "mkdir -p node_modules/.cache && rm -f node_modules/.cache/worker-configuration.d.ts && wrangler types --include-env=false node_modules/.cache/worker-configuration.d.ts > /dev/null && cmp -s worker-configuration.d.ts node_modules/.cache/worker-configuration.d.ts || { echo 'worker-configuration.d.ts is not what pnpm types:generate writes: run it and commit the result' >&2; exit 1; }"
   },
   "dependencies": {
     "@underthing/contract": "workspace:*",
@@ -14,7 +15,6 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.4",
-    "@cloudflare/workers-types": "^5.20261203.1",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
     "wrangler": "^4.171.1"

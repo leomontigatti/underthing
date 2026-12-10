@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { rejectedKey } from "../src/webhook-read.ts";
 import { fakeProduct } from "./fake-product.ts";
+import { secretValues } from "./secrets.ts";
 import {
   connectInDirectory,
   freshId,
@@ -29,7 +30,7 @@ describe("the webhook's handshake", () => {
     );
 
   it("answers the challenge for the verify token, and refuses another", async () => {
-    const right = await handshake("the-verify-token");
+    const right = await handshake(secretValues.WHATSAPP_VERIFY_TOKEN);
     const wrong = await handshake("another-token");
 
     expect([right.status, await right.text(), wrong.status]).toEqual([200, "42", 403]);

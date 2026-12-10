@@ -17,7 +17,9 @@ import type {
 
 import { connectionOf } from "./connection.ts";
 import type { Customer } from "./directory.ts";
+import { errorClass, log } from "./log.ts";
 import { productBinding } from "./products.ts";
+import { secretOf } from "./secrets.ts";
 
 // The channel's entrypoint (mirana's ADR-0019 § The two directions): what a
 // product calls through its service binding to this Worker. The product is
@@ -59,11 +61,23 @@ export class WhatsappChannel
 
   async signupLaunch(): Promise<SignupLaunch | null> {
     this.#customer("signup");
-    const { META_APP_ID, META_APP_SECRET, WHATSAPP_SIGNUP_CONFIG_ID, CHANNEL_ENCRYPTION_KEY } =
-      this.env;
-    return META_APP_ID && META_APP_SECRET && WHATSAPP_SIGNUP_CONFIG_ID && CHANNEL_ENCRYPTION_KEY
-      ? { appId: META_APP_ID, configurationId: WHATSAPP_SIGNUP_CONFIG_ID }
-      : null;
+    const { META_APP_ID, WHATSAPP_SIGNUP_CONFIG_ID } = this.env;
+    if (!META_APP_ID || !WHATSAPP_SIGNUP_CONFIG_ID) {
+      return null;
+    }
+    // The secrets the signup's finish needs: without one, no signup, as without the ids.
+    try {
+      await Promise.all([
+        secretOf(this.env.META_APP_SECRET, "META_APP_SECRET"),
+        secretOf(this.env.CHANNEL_ENCRYPTION_KEY, "CHANNEL_ENCRYPTION_KEY"),
+      ]);
+    } catch (error) {
+      log.warn("signup", "a secret the signup needs could not be read", {
+        error: errorClass(error),
+      });
+      return null;
+    }
+    return { appId: META_APP_ID, configurationId: WHATSAPP_SIGNUP_CONFIG_ID };
   }
 
   async finishSignup(customerId: string, finish: SignupFinish): Promise<SignupResult> {
