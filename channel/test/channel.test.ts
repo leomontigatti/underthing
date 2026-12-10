@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import type { SignupFinish } from "@underthing/contract";
+import type { Recipient, SignupFinish } from "@underthing/contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -8,7 +8,7 @@ import { connectionOf } from "../src/connection.ts";
 import { directoryOf } from "../src/directory.ts";
 import { bodyOf, fakeMeta, json, metaError, signupRoutes } from "./fake-meta.ts";
 import { fakeProduct } from "./fake-product.ts";
-import { freshId, postWebhook, webhookOf } from "./meta.ts";
+import { entryAt, freshId, numberChange, postWebhook, textMessage, webhookOf } from "./meta.ts";
 
 const token = "EAAG-business-token";
 
@@ -47,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   meta?.restore();
   meta = null;
+  vi.useRealTimers();
 });
 
 /** Signs a fresh customer up with a new number, Meta answering every call. */
@@ -189,15 +190,13 @@ describe("signup of a new number", () => {
 
   it("refuses a finish Embedded Signup does not give", async () => {
     expect(
-      await failure(
-        channel().finishSignup("c", {
-          mode: "cloudApi",
-          code: "x",
-          businessAccountId: "1",
-          phoneNumberId: null,
-        }),
-      ),
-    ).toMatch(/not one Embedded Signup gives/);
+      await channel().finishSignup("c", {
+        mode: "cloudApi",
+        code: "x",
+        businessAccountId: "1",
+        phoneNumberId: null,
+      }),
+    ).toEqual({ ok: false, reason: "invalidFinish" });
   });
 });
 
@@ -597,7 +596,7 @@ describe("what the webhook changes in the connection", () => {
       expect.objectContaining({ state: "failed", failureReason: "ACCOUNT_DISCONNECTED" }),
     );
     expect(fakeProduct.deliveries[0]?.events).toEqual([
-      { kind: "partnerRemoved", reason: "ACCOUNT_DISCONNECTED", initiatedBy: "USER" },
+      { kind: "partnerRemoved", reason: "ACCOUNT_DISCONNECTED", initiatedBy: "USER", at: entryAt },
     ]);
   });
 
@@ -864,5 +863,353 @@ describe("what the reviews found", () => {
     expect(error).toMatch(/network down/);
     expect(await directoryOf(env).ownerOfNumber(customer.phoneNumberId)).toBeNull();
     expect(await channel().connection(customer.customerId)).toBeNull();
+  });
+});
+
+/** When the connection's current signup began, as stored. */
+function signupBeganAt(customerId: string) {
+  return runInDurableObject(connectionOf(env, { product: "fake", customerId }), (_, state) => {
+    const row = state.storage.sql
+      .exec<{ signup_began_at: number }>("SELECT signup_began_at FROM connection")
+      .toArray()[0];
+    if (!row) {
+      throw new Error("no connection");
+    }
+    return row.signup_began_at;
+  });
+}
+
+describe("account events from before the connection's signup", () => {
+  it("drops one timed in a second before the signup began, and keeps one in its second and a message of any age", async () => {
+    const { customerId, accountId, phoneNumberId } = await connected();
+    const began = Math.floor((await signupBeganAt(customerId)) / 1000);
+    const earlier = began - 1;
+    const message = textMessage("wamid.OLD", "hola");
+
+    await postWebhook(
+      webhookOf(
+        {
+          account: accountId,
+          field: "account_update",
+          value: {
+            event: "PARTNER_REMOVED",
+            disconnection_info: { reason: "ACCOUNT_DISCONNECTED", initiated_by: "USER" },
+          },
+          time: earlier,
+        },
+        {
+          account: accountId,
+          field: "message_template_status_update",
+          value: { event: "APPROVED", message_template_id: "9", reason: "NONE" },
+          time: earlier,
+        },
+        {
+          account: accountId,
+          field: "phone_number_quality_update",
+          value: { current_limit: "TIER_10K" },
+          time: began,
+        },
+        {
+          ...numberChange(
+            {
+              product: "fake",
+              customerId,
+              phoneNumberId,
+              businessAccountId: accountId,
+            },
+            "messages",
+            { messages: [message] },
+          ),
+          time: earlier,
+        },
+      ),
+    );
+
+    expect(await channel().connection(customerId)).toEqual(
+      expect.objectContaining({ state: "connected", messagingLimit: "TIER_10K" }),
+    );
+    expect(fakeProduct.deliveries[0]?.events).toEqual([
+      { kind: "messagingLimit", limit: "TIER_10K", at: began * 1000 },
+      expect.objectContaining({ kind: "message", whatsappId: "wamid.OLD" }),
+    ]);
+  });
+
+  it("keeps the cutoff when a replacement signup fails, and moves it when one succeeds", async () => {
+    const first = await connected();
+    const stub = connectionOf(env, { product: "fake", customerId: first.customerId });
+    await runInDurableObject(stub, (_, state) => {
+      state.storage.sql.exec("UPDATE connection SET signup_began_at = 1000");
+    });
+    const other = { phoneNumberId: freshId(), accountId: freshId() };
+    replaceMetaRoutes({
+      ...signupRoutes(other.accountId, other.phoneNumberId),
+      [`POST /${other.phoneNumberId}/register`]: () => metaError(133005, "PIN mismatch"),
+    });
+
+    const failed = await channel().finishSignup(
+      first.customerId,
+      cloudApiFinish(other.accountId, other.phoneNumberId),
+    );
+    const afterFailure = await signupBeganAt(first.customerId);
+    // The clock stands still until Meta first answers, five seconds later.
+    const began = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(began);
+    const routes = signupRoutes(other.accountId, other.phoneNumberId);
+    replaceMetaRoutes({
+      ...routes,
+      "GET /oauth/access_token": () => {
+        vi.setSystemTime(began + 5000);
+        return routes["GET /oauth/access_token"]();
+      },
+    });
+    const succeeded = await channel().finishSignup(
+      first.customerId,
+      cloudApiFinish(other.accountId, other.phoneNumberId),
+    );
+    vi.useRealTimers();
+
+    expect([failed.ok, afterFailure, succeeded.ok]).toEqual([false, 1000, true]);
+    expect(await signupBeganAt(first.customerId)).toBe(began);
+  });
+
+  it("drops the account events the outbox still holds for the connection a signup replaces", async () => {
+    const first = await connected();
+    const stub = connectionOf(env, { product: "fake", customerId: first.customerId });
+    await runInDurableObject(stub, (_, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO outbox (event, created_at, attempts, next_at)
+         VALUES ('{"kind":"partnerRemoved","reason":null,"initiatedBy":"USER","at":9999999999999}', 0, 1, ?)`,
+        Date.now() + 3_600_000,
+      );
+    });
+    const other = { phoneNumberId: freshId(), accountId: freshId() };
+    replaceMetaRoutes(signupRoutes(other.accountId, other.phoneNumberId));
+
+    await channel().finishSignup(
+      first.customerId,
+      cloudApiFinish(other.accountId, other.phoneNumberId),
+    );
+
+    expect(
+      await runInDurableObject(stub, (_, state) =>
+        state.storage.sql.exec("SELECT id FROM outbox").toArray(),
+      ),
+    ).toEqual([]);
+  });
+
+  it("answers 200 without calling the product when every event was an earlier connection's", async () => {
+    const { customerId, accountId } = await connected();
+    fakeProduct.answers.set(customerId, { ok: false, reason: "busy" });
+
+    const response = await postWebhook(
+      webhookOf({
+        account: accountId,
+        field: "account_update",
+        value: { event: "ACCOUNT_OFFBOARDED" },
+        time: 1_000_000_000,
+      }),
+    );
+
+    expect([response.status, fakeProduct.deliveries]).toEqual([200, []]);
+  });
+});
+
+describe("a send whose outcome is unknown", () => {
+  it("answers outcomeUnknown when Meta's answer never comes, cannot be read, or lacks the message's id", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { customerId, phoneNumberId } = await connected();
+    const answers = [
+      () => Promise.reject(new DOMException("The operation timed out.", "TimeoutError")),
+      () => new Response("<html>Bad gateway</html>", { status: 502 }),
+      () => json({ messaging_product: "whatsapp", messages: [] }),
+    ];
+    const results = [];
+    for (const answer of answers) {
+      replaceMetaRoutes({ [`POST /${phoneNumberId}/messages`]: answer });
+      results.push(await channel().sendText(customerId, { to: { phone: "+1" }, text: "x" }));
+    }
+
+    expect(results).toEqual(Array(3).fill({ ok: false, reason: "outcomeUnknown" }));
+    expect((await channel().connection(customerId))?.state).toBe("connected");
+  });
+
+  it("throws for a recipient the product got wrong, before calling Meta, rather than say the outcome is unknown", async () => {
+    const { customerId } = await connected();
+    replaceMetaRoutes({});
+
+    // A product could send anything over RPC: here, no recipient at all.
+    const nobody: Recipient = JSON.parse("null");
+    const sent = await failure(channel().sendText(customerId, { to: nobody, text: "x" }));
+
+    expect(sent).not.toBe("resolved");
+    expect(meta?.calls).toEqual([]);
+  });
+
+  it("still gives back Meta's refusal as metaRefused", async () => {
+    const { customerId, phoneNumberId } = await connected();
+    replaceMetaRoutes({
+      [`POST /${phoneNumberId}/messages`]: () => metaError(131047, "Re-engagement message", 500),
+    });
+
+    expect(
+      await channel().sendTemplate(customerId, {
+        to: { phone: "+1" },
+        templateName: "hello",
+        languageCode: "es",
+      }),
+    ).toEqual({
+      ok: false,
+      reason: "metaRefused",
+      metaError: { code: 131047, message: "Re-engagement message" },
+    });
+  });
+});
+
+describe("a malformed signup finish", () => {
+  it("answers invalidFinish, without asking Meta, for an empty code, a non-numeric id or no finish at all", async () => {
+    meta = fakeMeta({});
+    const finishes: unknown[] = [
+      { mode: "cloudApi", code: "", businessAccountId: "1", phoneNumberId: "2" },
+      { mode: "cloudApi", code: "x", businessAccountId: "abc", phoneNumberId: "2" },
+      { mode: "coexistence", code: "x", businessAccountId: "1", phoneNumberId: "2x" },
+      null,
+    ];
+    const results = [];
+    for (const finish of finishes) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- a product's browser can send anything; the test sends what the type forbids.
+      results.push(await channel().finishSignup("c", finish as SignupFinish));
+    }
+
+    expect(results).toEqual(Array(4).fill({ ok: false, reason: "invalidFinish" }));
+    expect(meta.calls).toEqual([]);
+  });
+});
+
+describe("the alarm at its boundaries", () => {
+  const day = 24 * 60 * 60_000;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Runs the connection's alarm once with the clock stopped at `now`, and gives back its outbox and pending syncs. */
+  function alarmOf(customerId: string, setUp: (sql: SqlStorage, now: number) => void) {
+    const stub = connectionOf(env, { product: "fake", customerId });
+    return runInDurableObject(stub, async (instance, state) => {
+      const now = Date.now();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(now);
+      setUp(state.storage.sql, now);
+      await instance.alarm();
+      vi.useRealTimers();
+      return {
+        now,
+        outbox: state.storage.sql
+          .exec<{ event: string; attempts: number; next_at: number }>(
+            "SELECT event, attempts, next_at FROM outbox ORDER BY id",
+          )
+          .toArray(),
+        syncs: state.storage.sql
+          .exec<{ sync_type: string }>("SELECT sync_type FROM pending_sync")
+          .toArray(),
+      };
+    });
+  }
+
+  it("gives up an outbox event a millisecond past seven days, and keeps one at seven days for a retry in 30 seconds", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { customerId } = await connected();
+    fakeProduct.answers.set(customerId, { ok: false, reason: "busy" });
+
+    const { now, outbox } = await alarmOf(customerId, (sql, at) => {
+      sql.exec(
+        `INSERT INTO outbox (event, created_at, attempts, next_at) VALUES
+           ('{"kind":"accountOffboarded"}', ?, 5, 0),
+           ('{"kind":"accountReconnected"}', ?, 0, 0)`,
+        at - 7 * day - 1,
+        at - 7 * day,
+      );
+    });
+
+    expect(outbox).toEqual([
+      { event: '{"kind":"accountReconnected"}', attempts: 1, next_at: now + 30_000 },
+    ]);
+  });
+
+  it("waits twice as long after each failure, and never more than an hour", async () => {
+    const { customerId } = await connected();
+    fakeProduct.answers.set(customerId, { ok: false, reason: "busy" });
+    const waits = [];
+    for (const attempts of [1, 6, 7, 30]) {
+      const { now, outbox } = await alarmOf(customerId, (sql, at) => {
+        sql.exec("DELETE FROM outbox");
+        sql.exec(
+          `INSERT INTO outbox (event, created_at, attempts, next_at) VALUES ('{"kind":"accountReconnected"}', ?, ?, 0)`,
+          at,
+          attempts,
+        );
+      });
+      waits.push((outbox[0]?.next_at ?? 0) - now);
+    }
+
+    expect(waits).toEqual([60_000, 1_920_000, 3_600_000, 3_600_000]);
+  });
+
+  it("delivers an outbox event due this millisecond, and leaves one due the next", async () => {
+    const { customerId } = await connected();
+
+    const { outbox } = await alarmOf(customerId, (sql, at) => {
+      sql.exec(
+        `INSERT INTO outbox (event, created_at, attempts, next_at) VALUES
+           ('{"kind":"accountOffboarded"}', ?, 1, ?),
+           ('{"kind":"accountReconnected"}', ?, 1, ?)`,
+        at,
+        at,
+        at,
+        at + 1,
+      );
+    });
+
+    expect(outbox.map((row) => row.event)).toEqual(['{"kind":"accountReconnected"}']);
+    expect(fakeProduct.deliveries.map((delivery) => delivery.events)).toEqual([
+      [{ kind: "accountOffboarded" }],
+    ]);
+  });
+
+  it("asks again for a coexistence sync at 24 hours, and drops one a millisecond past them without asking Meta", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const customer = freshCustomer();
+    meta = fakeMeta({
+      ...signupRoutes(customer.accountId, customer.phoneNumberId),
+      [`POST /${customer.phoneNumberId}/smb_app_data`]: () => json({}, 503),
+    });
+    await channel().finishSignup(customer.customerId, {
+      mode: "coexistence",
+      code: "the-code",
+      businessAccountId: customer.accountId,
+      phoneNumberId: customer.phoneNumberId,
+    });
+    const asked = replaceMetaRoutes({
+      [`POST /${customer.phoneNumberId}/smb_app_data`]: () => json({ request_id: "r" }),
+    });
+    /** Both syncs pending again, for the connection as if made `age` ago. */
+    const pendingSince = (age: number) => (sql: SqlStorage, at: number) => {
+      sql.exec("UPDATE connection SET connected_at = ?", at - age);
+      sql.exec("DELETE FROM pending_sync");
+      sql.exec(
+        `INSERT INTO pending_sync (sync_type, connected_at, attempts, next_at)
+         VALUES ('history', ?, 1, 0), ('smb_app_state_sync', ?, 1, 0)`,
+        at - age,
+        at - age,
+      );
+    };
+
+    const inside = await alarmOf(customer.customerId, pendingSince(day));
+    const askedInside = asked.calls.length;
+    const past = await alarmOf(customer.customerId, pendingSince(day + 1));
+
+    expect([inside.syncs, askedInside]).toEqual([[], 2]);
+    expect([past.syncs, asked.calls.length]).toEqual([[], 2]);
   });
 });

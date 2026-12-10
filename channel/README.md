@@ -56,6 +56,22 @@ it with `pnpm exec wrangler secrets-store secret create <store-id> --name <name>
   (each message keeps its `payload`). 40,000 messages (16.5 MB from Meta) fit
   RPC's 32 MiB; 80,000 do not, and the call would answer 500 until Meta gives
   up.
+- **Event times (contract 1.1)**: a template, number or account event's
+  `at` is its webhook entry's `time`; an entry without one takes the call's
+  time, never older than Meta's. Such an event is never dropped as an
+  earlier connection's, so a repeated old call without `time` could still
+  reach a new connection: Meta's entries carry `time`. Deauthorize's
+  `partnerRemoved` takes the signed request's `issued_at`.
+- **An earlier connection's events**: each connection keeps when its signup
+  began (`signup_began_at`, stamped before Meta is first called and stored
+  only when the signup succeeds). The webhook drops, before delivery and
+  before they change the connection, the account events timed in a second
+  earlier than that one; a successful signup also drops the account events
+  the outbox still holds for the connection it replaces. Messages are never
+  dropped by time.
+- **A send whose outcome is unknown**: a timeout, a network failure, or an
+  answer that is neither Meta's acceptance (with the message's id) nor its
+  error, is `outcomeUnknown`, never a throw: the message may have gone out.
 - **Secrets in the Secrets Store**: the app secret, the verify token and the
   encryption key are the account's Secrets Store secrets
   (`secrets_store_secrets` in `wrangler.jsonc`), read with `get()` when a call

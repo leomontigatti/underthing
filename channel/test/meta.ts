@@ -68,12 +68,23 @@ export async function connectInDirectory(product = "fake"): Promise<TestConnecti
   return connection;
 }
 
-/** A webhook call with one entry per change, each for its account. */
-export function webhookOf(...changes: { account: string; field: string; value: unknown }[]) {
+/**
+ * The time each test entry says its changes happened, Unix seconds: 2100-01-01, after every
+ * test's signup, so no account event is dropped as an earlier connection's unless a test asks.
+ */
+export const entrySeconds = 4_102_444_800;
+/** `entrySeconds` as an event's `at`. */
+export const entryAt = entrySeconds * 1000;
+
+/** A webhook call with one entry per change, each for its account, at `time` (Unix seconds). */
+export function webhookOf(
+  ...changes: { account: string; field: string; value: unknown; time?: unknown }[]
+) {
   return {
     object: "whatsapp_business_account",
-    entry: changes.map(({ account, field, value }) => ({
+    entry: changes.map(({ account, field, value, time = entrySeconds }) => ({
       id: account,
+      time,
       changes: [{ field, value }],
     })),
   };

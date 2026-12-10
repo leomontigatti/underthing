@@ -152,7 +152,10 @@ again through the channel before Meta's callback moves.
 
 1. mirana deploys under its own name, `mirana`, at its own address,
    exporting its `ChannelProduct` entrypoint, without its binding to the
-   channel yet.
+   channel yet. It must already run contract 1.1: the channel returns
+   `outcomeUnknown` and `invalidFinish`, which a product on 1.0 would misread
+   (`contract/README.md` § Changes). The same holds for every product the
+   channel binds, before each deploy of the channel.
 2. Create the channel's secrets in the account's Secrets Store (one store per
    account; `pnpm exec wrangler secrets-store store list --remote`, or
    `pnpm exec wrangler secrets-store store create <name> --remote` if there
