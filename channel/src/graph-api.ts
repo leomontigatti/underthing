@@ -113,16 +113,17 @@ async function answerOf(response: Response): Promise<Answer> {
 async function call(
   path: string,
   token: string,
-  init: { method?: string; body?: unknown; query?: Record<string, string> } = {},
+  init: { method?: string; body?: unknown; json?: string; query?: Record<string, string> } = {},
 ): Promise<Answer> {
   const query = init.query ? `?${new URLSearchParams(init.query).toString()}` : "";
+  const json = init.json ?? (init.body === undefined ? undefined : JSON.stringify(init.body));
   const response = await fetch(`${graph}/${path}${query}`, {
     method: init.method ?? "GET",
     headers: {
       authorization: `Bearer ${token}`,
-      ...(init.body !== undefined && { "content-type": "application/json" }),
+      ...(json !== undefined && { "content-type": "application/json" }),
     },
-    ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
+    ...(json !== undefined && { body: json }),
     signal: AbortSignal.timeout(callDeadlineMs),
     // A redirect could carry the token off Meta's host.
     redirect: "manual",
@@ -255,16 +256,17 @@ async function sendMessage(
   to: Recipient,
   content: MessageContent,
 ): Promise<Sent> {
-  // Built before the call, so a malformed message throws as the product's mistake, not as an unknown outcome.
-  const body = {
+  // Written before the call, so a malformed message throws as the product's mistake, not as an
+  // unknown outcome.
+  const json = JSON.stringify({
     messaging_product: "whatsapp",
     recipient_type: "individual",
     ...addressOf(to),
     ...content,
-  };
+  });
   let answer: Answer;
   try {
-    answer = await call(`${id(phoneNumberId)}/messages`, token, { method: "POST", body });
+    answer = await call(`${id(phoneNumberId)}/messages`, token, { method: "POST", json });
   } catch (error) {
     // No answer in time, or one that is neither Meta's acceptance nor its error: the message
     // may have gone out, so the product must not send it again as if refused.

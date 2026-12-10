@@ -352,6 +352,11 @@ export class WhatsappConnection extends DurableObject {
     this.ctx.storage.transactionSync(() => {
       this.#sql.exec("DELETE FROM connection");
       this.#sql.exec("DELETE FROM pending_sync");
+      // Every account event still waiting is about the connection this one replaces.
+      this.#sql.exec(
+        `DELETE FROM outbox WHERE json_extract(event, '$.kind') IN (${[...accountKinds].map(() => "?").join(", ")})`,
+        ...accountKinds,
+      );
       this.#sql.exec(
         `INSERT INTO connection (id, mode, phone_number_id, business_account_id, display_number,
            messaging_limit, state, failure_reason, connected_at, signup_began_at, access_token,
@@ -807,11 +812,6 @@ export class WhatsappConnection extends DurableObject {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- the outbox holds only events this object wrote with JSON.stringify.
       const event = JSON.parse(row.event) as ChannelEvent;
-      // A signup since it was kept made it an earlier connection's.
-      if (predatesSignup(event, this.#row()?.signup_began_at ?? null)) {
-        this.#sql.exec("DELETE FROM outbox WHERE id = ?", row.id);
-        continue;
-      }
       const result = await deliver(this.env, customer, [event]);
       if (result.ok) {
         this.#sql.exec("DELETE FROM outbox WHERE id = ?", row.id);

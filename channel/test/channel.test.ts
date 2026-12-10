@@ -47,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   meta?.restore();
   meta = null;
+  vi.useRealTimers();
 });
 
 /** Signs a fresh customer up with a new number, Meta answering every call. */
@@ -972,20 +973,29 @@ describe("account events from before the connection's signup", () => {
     expect(await signupBeganAt(first.customerId)).toBe(began);
   });
 
-  it("drops an earlier connection's event the outbox still holds, rather than deliver it", async () => {
-    const { customerId } = await connected();
-    const stub = connectionOf(env, { product: "fake", customerId });
-
-    const outbox = await runInDurableObject(stub, async (instance, state) => {
+  it("drops the account events the outbox still holds for the connection a signup replaces", async () => {
+    const first = await connected();
+    const stub = connectionOf(env, { product: "fake", customerId: first.customerId });
+    await runInDurableObject(stub, (_, state) => {
       state.storage.sql.exec(
         `INSERT INTO outbox (event, created_at, attempts, next_at)
-         VALUES ('{"kind":"partnerRemoved","reason":null,"initiatedBy":"USER","at":1000}', 0, 1, 0)`,
+         VALUES ('{"kind":"partnerRemoved","reason":null,"initiatedBy":"USER","at":9999999999999}', 0, 1, ?)`,
+        Date.now() + 3_600_000,
       );
-      await instance.alarm();
-      return state.storage.sql.exec("SELECT id FROM outbox").toArray();
     });
+    const other = { phoneNumberId: freshId(), accountId: freshId() };
+    replaceMetaRoutes(signupRoutes(other.accountId, other.phoneNumberId));
 
-    expect([outbox, fakeProduct.deliveries]).toEqual([[], []]);
+    await channel().finishSignup(
+      first.customerId,
+      cloudApiFinish(other.accountId, other.phoneNumberId),
+    );
+
+    expect(
+      await runInDurableObject(stub, (_, state) =>
+        state.storage.sql.exec("SELECT id FROM outbox").toArray(),
+      ),
+    ).toEqual([]);
   });
 
   it("answers 200 without calling the product when every event was an earlier connection's", async () => {
