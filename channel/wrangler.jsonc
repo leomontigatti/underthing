@@ -16,9 +16,11 @@
     "bindings": [
       // The one object that maps each connected number and account to its product and customer.
       { "name": "DIRECTORY", "class_name": "WhatsappDirectory" },
+      // One object per customer's connection: its sealed token and PIN, mode and state.
+      { "name": "CONNECTIONS", "class_name": "WhatsappConnection" },
     ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WhatsappDirectory"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WhatsappDirectory", "WhatsappConnection"] }],
   // Each product's Worker, which the channel delivers events to: the binding is
   // `PRODUCT_` and the product's name (its `props.product`) in uppercase. A new
   // product is a new binding here and a redeploy.

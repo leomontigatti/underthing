@@ -1,5 +1,6 @@
 import type { ChannelEvent } from "@underthing/contract";
 
+import { connectionOf } from "./connection.ts";
 import { directoryOf } from "./directory.ts";
 import type { Customer } from "./directory.ts";
 import { log } from "./log.ts";
@@ -75,6 +76,14 @@ async function eventsByCustomer(env: Cloudflare.Env, changes: ReadChange[]) {
   return { byCustomer: [...byCustomer.values()], unrouted };
 }
 
+/** The events that change the connection itself. */
+const connectionKinds = new Set<ChannelEvent["kind"]>([
+  "partnerRemoved",
+  "accountOffboarded",
+  "accountReconnected",
+  "messagingLimit",
+]);
+
 /** Serves `/whatsapp/webhook`. */
 export async function handleWebhook(request: Request, env: Cloudflare.Env): Promise<Response> {
   if (request.method === "GET") {
@@ -104,7 +113,16 @@ export async function handleWebhook(request: Request, env: Cloudflare.Env): Prom
     log.warn("webhook", "dropped changes for an id no connection has", { changes: unrouted });
   }
   const results = await Promise.all(
-    byCustomer.map(({ customer, events }) => deliver(env, customer, events)),
+    byCustomer.map(async ({ customer, events }) => {
+      // What the events change in the connection first, so the product reads it changed.
+      if (events.some((event) => connectionKinds.has(event.kind))) {
+        await connectionOf(env, customer).noteEvents(
+          customer,
+          events.filter((event) => connectionKinds.has(event.kind)),
+        );
+      }
+      return deliver(env, customer, events);
+    }),
   );
   return new Response(null, { status: results.every((result) => result.ok) ? 200 : 500 });
 }

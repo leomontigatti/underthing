@@ -1,3 +1,4 @@
+import type { WhatsappConnection } from "./connection.ts";
 import type { WhatsappDirectory } from "./directory.ts";
 
 // The Worker's bindings (`wrangler.jsonc`). Each product's binding is
@@ -6,10 +7,11 @@ declare global {
   namespace Cloudflare {
     interface GlobalProps {
       mainModule: typeof import("./index.ts");
-      durableNamespaces: "WhatsappDirectory";
+      durableNamespaces: "WhatsappDirectory" | "WhatsappConnection";
     }
     interface Env {
       DIRECTORY: DurableObjectNamespace<WhatsappDirectory>;
+      CONNECTIONS: DurableObjectNamespace<WhatsappConnection>;
       META_APP_ID?: string;
       /** A secret: signs Meta's calls and exchanges signup codes. */
       META_APP_SECRET?: string;

@@ -20,6 +20,22 @@ export default defineConfig({
         },
         serviceBindings: {
           PRODUCT_FAKE: { name: "underthing-channel", entrypoint: "FakeProduct" },
+          // The channel as products reach it: the fake product's binding, and two it must refuse.
+          CHANNEL_AS_FAKE: {
+            name: "underthing-channel",
+            entrypoint: "WhatsappChannel",
+            props: { product: "fake", contractVersion: 1 },
+          },
+          CHANNEL_AS_STRANGER: {
+            name: "underthing-channel",
+            entrypoint: "WhatsappChannel",
+            props: { product: "stranger", contractVersion: 1 },
+          },
+          CHANNEL_AS_FAKE_V2: {
+            name: "underthing-channel",
+            entrypoint: "WhatsappChannel",
+            props: { product: "fake", contractVersion: 2 },
+          },
         },
       },
     }),
