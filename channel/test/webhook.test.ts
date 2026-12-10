@@ -1014,3 +1014,45 @@ describe("edge cases, second round", () => {
     ]);
   });
 });
+
+describe("edge cases, third round", () => {
+  it("delivers a change of many thousands of rejected elements", async () => {
+    const connection = await connectInDirectory();
+    const broken = Array.from({ length: 150_000 }, (_, index) => ({ id: `wamid.${index}` }));
+
+    const response = await postWebhook(
+      webhookOf(numberChange(connection, "messages", { messages: broken })),
+    );
+
+    expect(response.status).toBe(200);
+    expect(deliveredTo(connection.customerId)[0]?.events).toHaveLength(150_000);
+  });
+
+  it("rejects an edit nested in an edit, and a fractional timestamp", async () => {
+    const connection = await connectInDirectory();
+    const nested = {
+      from: "5493514440000",
+      id: "wamid.E",
+      timestamp: "1765000000",
+      type: "edit",
+      edit: {
+        original_message_id: "wamid.O",
+        message: { type: "edit", edit: { original_message_id: "x", message: { type: "edit" } } },
+      },
+    };
+
+    await postWebhook(
+      webhookOf(
+        numberChange(connection, "messages", {
+          messages: [nested, { ...textMessage("wamid.F", "hola"), timestamp: 1.5 }],
+        }),
+      ),
+    );
+
+    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    expect(events.map((event) => event.kind === "rejected" && event.issues)).toEqual([
+      ["edit.message"],
+      ["timestamp"],
+    ]);
+  });
+});

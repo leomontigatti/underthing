@@ -32,7 +32,7 @@ export interface ReadChange {
 const digits = z.string().regex(/^\d+$/);
 /** Unix seconds, as Meta sends them (digits or a number), read as milliseconds. */
 const seconds = z
-  .union([z.number(), digits.transform(Number)])
+  .union([z.number().int(), digits.transform(Number)])
   .transform((value) => value * 1000)
   .refine((value) => Number.isSafeInteger(value) && value >= 0);
 /** A limit Meta may send as a word or a number. */
@@ -339,8 +339,15 @@ function missingBody(message: MessageBody): string | null {
   if (required.includes(message.type) && message[message.type] === undefined) {
     return message.type;
   }
+  // The edited content is read one level deep: it must carry its own body, and is no edit itself.
   const edited = metaMessage.shape.edit.safeParse(message.edit).data?.message;
-  return edited && missingBody(edited) ? "edit.message" : null;
+  if (edited) {
+    const ownBody = ["text"].includes(edited.type) ? edited[edited.type] !== undefined : true;
+    if (!ownBody || edited.type === "edit" || edited.type === "revoke") {
+      return "edit.message";
+    }
+  }
+  return null;
 }
 
 /** A `messages` change: what users sent, edited or deleted, and what happened to the business's messages. */

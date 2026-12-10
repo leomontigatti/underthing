@@ -66,7 +66,10 @@ async function eventsByCustomer(env: Cloudflare.Env, changes: ReadChange[]) {
     }
     const key = JSON.stringify([customer.product, customer.customerId]);
     const ours = byCustomer.get(key) ?? { customer, events: [] };
-    ours.events.push(...change.events);
+    // One by one: a change of many elements would pass the runtime's limit on arguments.
+    for (const event of change.events) {
+      ours.events.push(event);
+    }
     byCustomer.set(key, ours);
   }
   return { byCustomer: [...byCustomer.values()], unrouted };
