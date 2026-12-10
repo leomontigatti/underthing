@@ -45,3 +45,59 @@ export async function isSignedByMeta(
   }
   return crypto.subtle.verify("HMAC", await hmacKey(appSecret), bytesOfHex(hex), body);
 }
+
+function bytesOfBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
+  if (!/^[A-Za-z0-9_-]*$/.test(text)) {
+    return null;
+  }
+  const base64 = text.replaceAll("-", "+").replaceAll("_", "/");
+  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  try {
+    return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The payload of a Facebook Login `signed_request`, `<signature>.<payload>`
+ * in base64url, when its signature is the HMAC-SHA256 of the payload's
+ * base64url text with the app secret and it says so (`HMAC-SHA256`); `null`
+ * otherwise.
+ */
+export async function signedRequestPayload(
+  signedRequest: string,
+  appSecret: string,
+): Promise<Record<string, unknown> | null> {
+  const [encodedSignature, encodedPayload, ...rest] = signedRequest.split(".");
+  if (encodedSignature === undefined || encodedPayload === undefined || rest.length > 0) {
+    return null;
+  }
+  const signature = bytesOfBase64Url(encodedSignature);
+  const payloadBytes = bytesOfBase64Url(encodedPayload);
+  if (!signature || !payloadBytes) {
+    return null;
+  }
+  const signed = await crypto.subtle.verify(
+    "HMAC",
+    await hmacKey(appSecret),
+    signature,
+    encoder.encode(encodedPayload),
+  );
+  if (!signed) {
+    return null;
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(new TextDecoder().decode(payloadBytes));
+  } catch {
+    return null;
+  }
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return null;
+  }
+  const fields = payload as Record<string, unknown>;
+  return typeof fields.algorithm === "string" && fields.algorithm.toUpperCase() === "HMAC-SHA256"
+    ? fields
+    : null;
+}

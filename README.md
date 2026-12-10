@@ -4,11 +4,11 @@
 
 underthing's code, as a pnpm workspace:
 
-| Folder      | What                                                                 | Worker              |
-| ----------- | -------------------------------------------------------------------- | ------------------- |
-| `site/`     | The website at <https://underthing.dev>                              | `underthing-site`   |
-| `channel/`  | The WhatsApp channel service products use (coming)                   | `underthing-channel` |
-| `contract/` | The types of the channel's contract with each product                | none                |
+| Folder      | What                                                         | Worker               |
+| ----------- | ------------------------------------------------------------ | -------------------- |
+| `site/`     | The website at <https://underthing.dev>                      | `underthing-site`    |
+| `channel/`  | The WhatsApp channel service products use (not deployed yet) | `underthing-channel` |
+| `contract/` | The types of the channel's contract with each product        | none                 |
 
 Install once at the root with `pnpm install`; run a package's scripts from its
 folder.
@@ -25,11 +25,11 @@ static assets only (no Worker script).
 
 ### Pages
 
-| Spanish (default)       | English             | What                        |
-| ----------------------- | ------------------- | --------------------------- |
-| `/`                     | `/en`               | Home                        |
-| `/privacidad`           | `/en/privacy`       | Privacy policy (**draft**)  |
-| `/eliminacion-de-datos` | `/en/data-deletion` | Data deletion instructions  |
+| Spanish (default)       | English             | What                       |
+| ----------------------- | ------------------- | -------------------------- |
+| `/`                     | `/en`               | Home                       |
+| `/privacidad`           | `/en/privacy`       | Privacy policy (**draft**) |
+| `/eliminacion-de-datos` | `/en/data-deletion` | Data deletion instructions |
 
 Plus `/sitemap.xml` (with hreflang pairs), `/robots.txt`, `/favicon.svg` and a
 404 page. The legal identity, contact details and the page map live in
@@ -81,3 +81,51 @@ MX, SPF and DKIM records at the apex belong to Email Routing.
 - Have counsel review the privacy policy.
 - The legal name on the page must read exactly as on the ARCA certificate:
   `Monti Gatti Leo`, CUIT `20-34880219-5`.
+
+## The channel
+
+The Meta app's side of WhatsApp for every product that uses it (mirana's
+ADR-0018 to ADR-0020): Embedded Signup, the webhook, the Graph API, each
+customer's sealed token, and the routing of each event to its product's
+customer. Products call it through a service binding whose `props` name them
+(`{ "product": "mirana", "contractVersion": 1 }`, entrypoint
+`WhatsappChannel`); it calls each product's `ChannelProduct` entrypoint
+through its own binding `PRODUCT_<NAME>`. The contract is in `contract/`;
+what each file does is in [`channel/README.md`](channel/README.md).
+
+```sh
+cd channel
+pnpm check   # tsc
+pnpm test    # Vitest in workerd
+```
+
+### Deploy (not done yet; each step needs the owner's go-ahead)
+
+Worker `underthing-channel` at `channel.underthing.dev` (`channel/wrangler.jsonc`).
+The two Workers bind each other, so the order matters (mirana's ADR-0019 §
+Consequences). mirana still runs as the Worker `underthing` at
+app.underthing.dev, which is Meta's webhook callback today.
+
+1. mirana deploys under its own name, `mirana`, at app.rubenssalud.com.ar,
+   exporting its `ChannelProduct` entrypoint, without its binding to the
+   channel yet.
+2. Set the channel's secrets (`pnpm exec wrangler secret put <NAME>` in
+   `channel/`): `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` (a new random
+   string), `CHANNEL_ENCRYPTION_KEY` (`openssl rand -base64 32`), and the
+   configuration `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID`.
+3. Deploy the channel (`pnpm exec wrangler deploy` in `channel/`). It binds
+   `mirana`, and attaches `channel.underthing.dev` as its custom domain, which
+   creates its DNS record: read `~/.t3/projects/infra/README.md` and
+   `AGENTS.md` first.
+4. mirana adds its binding to `underthing-channel` and redeploys.
+5. In Meta's app dashboard:
+   - WhatsApp → Configuration: callback URL
+     `https://channel.underthing.dev/whatsapp/webhook` with the new verify
+     token; subscribe the fields `messages`, `smb_message_echoes`, `history`,
+     `smb_app_state_sync`, `account_update`, `message_template_status_update`,
+     `template_category_update` and `phone_number_quality_update`.
+   - Facebook Login for Business → Settings: Deauthorize callback URL
+     `https://channel.underthing.dev/meta/deauthorize`; add
+     `app.rubenssalud.com.ar` to the allowed domains for the JavaScript SDK
+     (mirana's page launches Embedded Signup).
+6. Delete the old `underthing` Worker once nothing reaches it.

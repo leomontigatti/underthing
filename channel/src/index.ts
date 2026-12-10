@@ -1,3 +1,4 @@
+import { handleDeauthorize } from "./deauthorize.ts";
 import { handleWebhook } from "./webhook.ts";
 
 // underthing's WhatsApp channel (mirana's ADR-0018 and ADR-0019): Meta's
@@ -12,6 +13,9 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === "/whatsapp/webhook") {
       return handleWebhook(request, env);
+    }
+    if (pathname === "/meta/deauthorize") {
+      return handleDeauthorize(request, env);
     }
     return new Response(null, { status: 404 });
   },
