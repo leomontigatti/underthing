@@ -118,8 +118,10 @@ export interface MessageStatus {
  * `account_update` gives its `restricted` or `unrestricted` and its
  * `otherRestrictions` the same `at`). A new connection starts afresh: an
  * account event whose `at` is before the connection's `connectedAt` is about
- * an earlier connection, and is dropped. Without `at` (a channel before 1.1)
- * it applies events in the order they arrive.
+ * an earlier connection, and is dropped. From 1.1 the channel sets `at` on
+ * every one of these events, outside a webhook call too (a `partnerRemoved`
+ * from Meta's deauthorize callback carries the callback's time). Without `at`
+ * (a channel before 1.1) a product applies events in the order they arrive.
  */
 export interface EventTime {
   /** Unix milliseconds. */
