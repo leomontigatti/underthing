@@ -16,7 +16,7 @@ export interface MetaError {
 
 export type MetaRefusal = { ok: false; reason: "metaRefused"; metaError: MetaError };
 
-/** The customer has no connection, or it is not `connected` (see `Connection.state`). */
+/** The customer has no connection (`notConnected`), or it is `failed` or `offboarded` (`connectionFailed`; see `Connection.state`). */
 export type NotConnected = { ok: false; reason: "notConnected" | "connectionFailed" };
 
 /** Whom a message goes to: their phone number (E.164), or Meta's business-scoped user id when there is no number. */

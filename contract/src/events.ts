@@ -7,10 +7,10 @@ import type { contractVersion } from "./index.ts";
 /**
  * A WhatsApp user, as Meta names them: by phone number when Meta gives it,
  * and by business-scoped user id. Coexistence's webhooks (and, as Meta rolls
- * out usernames, any webhook) may leave the phone number out.
+ * out usernames, any webhook) may leave the phone number out. At least one
+ * of `phone` and `userId` is set.
  */
 export interface WhatsappUser {
-  // At least one of `phone` and `userId` is set.
   /** E.164, `+` included; `null` when Meta left it out. */
   phone: string | null;
   /** Meta's business-scoped user id; `null` when Meta gave none. */
