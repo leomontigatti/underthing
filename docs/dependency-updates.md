@@ -9,10 +9,10 @@ Adapted from mirana's `docs/agents/dependency-updates.md`.
 
 ## The scheduled task
 
-- **Where:** T3 on the owner's laptop, project `underthing`, weekly. It runs
-  only while the laptop and T3 are up; a missed week is caught up by the next
-  run, since every run updates to the newest versions. Scheduling it needs the
-  owner's go-ahead.
+- **Where:** T3 on the owner's laptop, project `underthing`, every Thursday
+  at 09:00 local time (mirana's runs on Wednesday). It runs only while the
+  laptop and T3 are up; a missed week is caught up by the next run, since
+  every run updates to the newest versions.
 - **What it does:** each run starts a new thread, and `t3.json`'s
   `defaultThreadEnvMode: worktree` gives it its own worktree and branch,
   installed by `t3.json`'s setup script. Its prompt:
