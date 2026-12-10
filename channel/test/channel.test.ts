@@ -66,8 +66,8 @@ async function connected(
   return { ...customer, connection: result.connection };
 }
 
-/** Swaps Meta's routes, keeping the calls made so far. */
-function metaNow(routes: Parameters<typeof fakeMeta>[0]) {
+/** A new fake Meta with `routes`; the earlier fake keeps the calls it saw. */
+function replaceMetaRoutes(routes: Parameters<typeof fakeMeta>[0]) {
   meta?.restore();
   meta = fakeMeta(routes);
   return meta;
@@ -154,7 +154,7 @@ describe("signup of a new number", () => {
   it("refuses a number another customer has before asking Meta anything", async () => {
     const taken = await connected();
     const other = freshCustomer();
-    metaNow({});
+    replaceMetaRoutes({});
 
     const result = await channel().finishSignup(
       other.customerId,
@@ -262,7 +262,7 @@ describe("signup in coexistence", () => {
     await runInDurableObject(stub, (_, state) => {
       state.storage.sql.exec("UPDATE pending_sync SET next_at = 0");
     });
-    const retried = metaNow({
+    const retried = replaceMetaRoutes({
       [`POST /${customer.phoneNumberId}/smb_app_data`]: () => json({ request_id: "r2" }),
     });
 
@@ -283,7 +283,7 @@ describe("signup in coexistence", () => {
 describe("sending", () => {
   it("sends text to a number or to a business-scoped user id", async () => {
     const { customerId, phoneNumberId } = await connected();
-    const sends = metaNow({
+    const sends = replaceMetaRoutes({
       [`POST /${phoneNumberId}/messages`]: (call) =>
         bodyOf(call, z.object({ to: z.string().optional() })).to
           ? json({
@@ -325,7 +325,7 @@ describe("sending", () => {
 
   it("sends a template with its variables and button payloads", async () => {
     const { customerId, phoneNumberId } = await connected();
-    const sends = metaNow({
+    const sends = replaceMetaRoutes({
       [`POST /${phoneNumberId}/messages`]: () => json({ messages: [{ id: "wamid.T" }] }),
     });
 
@@ -371,7 +371,9 @@ describe("sending", () => {
 
   it("shows typing on the user's message", async () => {
     const { customerId, phoneNumberId } = await connected();
-    const typing = metaNow({ [`POST /${phoneNumberId}/messages`]: () => json({ success: true }) });
+    const typing = replaceMetaRoutes({
+      [`POST /${phoneNumberId}/messages`]: () => json({ success: true }),
+    });
 
     expect(await channel().showTyping(customerId, "wamid.U")).toEqual({ ok: true });
     expect(typing.calls[0]?.body).toEqual({
@@ -386,7 +388,7 @@ describe("sending", () => {
 describe("a refused token", () => {
   it("fails the connection with Meta's words and tells the product, from the alarm", async () => {
     const { customerId, phoneNumberId, connection } = await connected();
-    metaNow({
+    replaceMetaRoutes({
       [`POST /${phoneNumberId}/messages`]: () => metaError(190, "Error validating access token"),
     });
 
@@ -425,7 +427,7 @@ describe("a refused token", () => {
 
   it("keeps the event while the product does not store it", async () => {
     const { customerId, phoneNumberId } = await connected();
-    metaNow({ [`POST /${phoneNumberId}/messages`]: () => metaError(190, "expired") });
+    replaceMetaRoutes({ [`POST /${phoneNumberId}/messages`]: () => metaError(190, "expired") });
     fakeProduct.answers.set(customerId, { ok: false, reason: "busy" });
     const stub = connectionOf(env, { product: "fake", customerId });
 
@@ -446,7 +448,7 @@ describe("a refused token", () => {
 
   it("changes nothing for an error that is not about the token", async () => {
     const { customerId, phoneNumberId } = await connected();
-    metaNow({
+    replaceMetaRoutes({
       [`POST /${phoneNumberId}/messages`]: () => metaError(131047, "Re-engagement message"),
     });
 
@@ -460,7 +462,7 @@ describe("media", () => {
   it("streams a media's bytes from Meta's host, with the range asked for", async () => {
     const { customerId } = await connected();
     const host = "https://lookaside.fbsbx.com/whatsapp_business/attachments/";
-    const media = metaNow({
+    const media = replaceMetaRoutes({
       "GET /777": () => json({ url: `${host}?mid=777`, mime_type: "audio/ogg" }),
       [`GET ${host}`]: () =>
         new Response("abc", {
@@ -491,7 +493,7 @@ describe("media", () => {
 
   it("refuses to send the token to a host that is not Meta's", async () => {
     const { customerId } = await connected();
-    const media = metaNow({
+    const media = replaceMetaRoutes({
       "GET /778": () => json({ url: "https://evil.example/x", mime_type: "image/jpeg" }),
     });
 
@@ -503,7 +505,7 @@ describe("media", () => {
 describe("templates", () => {
   it("submits a utility template with named examples and buttons, and reads its verdict", async () => {
     const { customerId, accountId } = await connected();
-    const templates = metaNow({
+    const templates = replaceMetaRoutes({
       [`POST /${accountId}/message_templates`]: () => json({ id: "555", status: "PENDING" }),
       "GET /555": () => json({ status: "REJECTED", rejected_reason: "INVALID_FORMAT" }),
     });
@@ -541,7 +543,7 @@ describe("templates", () => {
     const { customerId, accountId } = await connected();
     const next = `https://graph.facebook.com/v26.0/${accountId}/message_templates?after=x`;
     let page = 0;
-    metaNow({
+    replaceMetaRoutes({
       [`GET /${accountId}/message_templates`]: () =>
         (page += 1) === 1
           ? json({ data: [{ name: "a" }], paging: { next } })
@@ -565,7 +567,7 @@ describe("disconnecting", () => {
       await channel().connection(customerId),
       await directoryOf(env).ownerOfNumber(phoneNumberId),
     ];
-    const again = metaNow(signupRoutes(accountId, phoneNumberId));
+    const again = replaceMetaRoutes(signupRoutes(accountId, phoneNumberId));
     await channel().finishSignup(customerId, cloudApiFinish(accountId, phoneNumberId));
 
     expect(forgotten).toEqual([null, null]);
@@ -644,7 +646,7 @@ describe("what the reviews found", () => {
       meta.calls.find((call) => call.path.endsWith("/register")),
       z.object({ pin: z.string() }),
     ).pin;
-    const again = metaNow(signupRoutes(customer.accountId, customer.phoneNumberId));
+    const again = replaceMetaRoutes(signupRoutes(customer.accountId, customer.phoneNumberId));
 
     await channel().finishSignup(customer.customerId, finish);
 
@@ -658,7 +660,7 @@ describe("what the reviews found", () => {
   it("maps the earlier number again when a replacement signup fails", async () => {
     const first = await connected();
     const other = { phoneNumberId: freshId(), accountId: freshId() };
-    metaNow({
+    replaceMetaRoutes({
       ...signupRoutes(other.accountId, other.phoneNumberId),
       [`POST /${other.phoneNumberId}/register`]: () => metaError(133005, "PIN mismatch"),
     });
@@ -679,7 +681,7 @@ describe("what the reviews found", () => {
   it("does not deliver a late refusal of a token a new signup replaced", async () => {
     const { customerId, phoneNumberId, accountId } = await connected();
     let tokens = 0;
-    metaNow({
+    replaceMetaRoutes({
       ...signupRoutes(accountId, phoneNumberId),
       "GET /oauth/access_token": () => json({ access_token: `EAAG-new-token-${(tokens += 1)}` }),
       // While Meta answers the send, the customer signs up again; then Meta refuses the old token.
@@ -704,7 +706,7 @@ describe("what the reviews found", () => {
   it("ignores a lifecycle event of an account the connection no longer has", async () => {
     const { customerId, accountId, phoneNumberId } = await connected();
     const other = { phoneNumberId: freshId(), accountId: freshId() };
-    metaNow(signupRoutes(other.accountId, other.phoneNumberId));
+    replaceMetaRoutes(signupRoutes(other.accountId, other.phoneNumberId));
     await channel().finishSignup(customerId, cloudApiFinish(other.accountId, other.phoneNumberId));
     // The old account is no longer in the directory: map it back to reach the customer.
     await directoryOf(env).claim({
@@ -794,7 +796,7 @@ describe("what the reviews found", () => {
 
   it("follows a media redirect only to Meta's hosts, and names the number", async () => {
     const { customerId, phoneNumberId } = await connected();
-    const media = metaNow({
+    const media = replaceMetaRoutes({
       "GET /779": () => json({ url: "https://lookaside.fbsbx.com/a", mime_type: "image/jpeg" }),
       "GET https://lookaside.fbsbx.com/a": () =>
         new Response(null, { status: 302, headers: { location: "https://evil.example/b" } }),
@@ -810,7 +812,7 @@ describe("what the reviews found", () => {
   it("does not fail a new signup for a late refusal, even when Meta gave the same token again", async () => {
     const { customerId, phoneNumberId, accountId } = await connected();
     let resigned = false;
-    metaNow({
+    replaceMetaRoutes({
       ...signupRoutes(accountId, phoneNumberId),
       [`POST /${phoneNumberId}/messages`]: async () => {
         if (!resigned) {
@@ -828,7 +830,7 @@ describe("what the reviews found", () => {
 
   it("gives back the media host's refusal as Meta's, without failing the connection", async () => {
     const { customerId } = await connected();
-    metaNow({
+    replaceMetaRoutes({
       "GET /780": () => json({ url: "https://lookaside.fbsbx.com/c", mime_type: "image/jpeg" }),
       "GET https://lookaside.fbsbx.com/c": () => new Response("gone", { status: 404 }),
     });

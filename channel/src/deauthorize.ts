@@ -39,7 +39,7 @@ export async function handleDeauthorize(request: Request, env: Cloudflare.Env): 
     log.warn("deauthorize", "a signed request said not when it was signed");
     return new Response(null, { status: 200 });
   }
-  const customers = await directoryOf(env).customersOfMetaUser(userId);
+  const customers = await directoryOf(env).customersSignedUpBy(userId);
   if (customers.length === 0) {
     log.warn("deauthorize", "no connection was made by the user who removed the app");
   }

@@ -101,7 +101,7 @@ export class WhatsappDirectory extends DurableObject {
   }
 
   /** The customers whose signup the Meta user ran. */
-  customersOfMetaUser(metaUserId: string): Customer[] {
+  customersSignedUpBy(metaUserId: string): Customer[] {
     return this.#customersWhere("meta_user_id", metaUserId);
   }
 

@@ -1,7 +1,6 @@
 import type { Lang, RouteKey } from "./site.ts";
 
-/** Markup that is already HTML: `html` puts it in as is. */
-export class Html {
+export class RawHtml {
   readonly markup: string;
   constructor(markup: string) {
     this.markup = markup;
@@ -11,7 +10,7 @@ export class Html {
   }
 }
 
-type Value = Html | string | number | false | null | undefined;
+type Value = RawHtml | string | number | false | null | undefined;
 
 const entities = new Map([
   ["&", "&amp;"],
@@ -25,18 +24,18 @@ export function escape(text: string) {
   return text.replace(/[&<>"]/g, (char) => entities.get(char) ?? char);
 }
 
-/** Escapes each value except an `Html`; `false`, `null` and `undefined` write nothing. */
-export function html(strings: TemplateStringsArray, ...values: Value[]): Html {
+/** Escapes each value except a `RawHtml`; `false`, `null` and `undefined` write nothing. */
+export function html(strings: TemplateStringsArray, ...values: Value[]): RawHtml {
   let markup = strings[0] ?? "";
   values.forEach((value, index) => {
-    if (value instanceof Html) {
+    if (value instanceof RawHtml) {
       markup += value.markup;
     } else if (value !== false && value !== null && value !== undefined) {
       markup += escape(String(value));
     }
     markup += strings[index + 1] ?? "";
   });
-  return new Html(markup);
+  return new RawHtml(markup);
 }
 
 export interface Page {
@@ -44,5 +43,5 @@ export interface Page {
   route: RouteKey;
   title: string;
   description: string;
-  body: Html;
+  body: RawHtml;
 }

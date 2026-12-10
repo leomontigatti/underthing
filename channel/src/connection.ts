@@ -92,9 +92,9 @@ function isSignupFinish(finish: SignupFinish): boolean {
 export class WhatsappConnection extends DurableObject {
   readonly #sql: SqlStorage;
   /** The current token, opened from its sealed copy, which says which it is. */
-  #opened: { sealed: string; token: string } | null = null;
-  /** The tail of the connection's changes, which run one at a time. */
-  #changes: Promise<unknown> = Promise.resolve();
+  #cachedToken: { sealed: string; token: string } | null = null;
+  /** The last change queued: changes run one at a time (`#oneAtATime`). */
+  #changeQueueTail: Promise<unknown> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
@@ -179,8 +179,8 @@ export class WhatsappConnection extends DurableObject {
 
   /** Runs `change` after the connection's earlier changes, so a signup and a disconnect never interleave. */
   #oneAtATime<T>(change: () => Promise<T>): Promise<T> {
-    const run = this.#changes.then(change, change);
-    this.#changes = run.catch(() => undefined);
+    const run = this.#changeQueueTail.then(change, change);
+    this.#changeQueueTail = run.catch(() => undefined);
     return run;
   }
 
@@ -224,7 +224,7 @@ export class WhatsappConnection extends DurableObject {
     const appSecret = await secretOf(this.env.META_APP_SECRET, "META_APP_SECRET");
     const cipher = await this.#cipher(customer);
     const directory = directoryOf(this.env);
-    const { businessAccountId, mode } = finish;
+    const { businessAccountId } = finish;
     const free = await directory.check({
       ...customer,
       businessAccountId,
@@ -233,6 +233,50 @@ export class WhatsappConnection extends DurableObject {
     if (!free.ok) {
       return free;
     }
+    const onboarded = await this.#onboard(appId, appSecret, finish);
+    if (!onboarded.ok) {
+      return onboarded;
+    }
+    const { token, phoneNumberId, metaUserId } = onboarded;
+    const previous = this.#row();
+    const claimed = await directory.claim({
+      ...customer,
+      phoneNumberId,
+      businessAccountId,
+      metaUserId,
+    });
+    if (!claimed.ok) {
+      return claimed;
+    }
+    let sealedToken: string;
+    try {
+      const joined = await this.#joinNumber(cipher, token, phoneNumberId, finish);
+      if (!joined.ok) {
+        await this.#restoreDirectoryMapping(directory, customer, previous);
+        return joined;
+      }
+      sealedToken = await cipher.seal(token, "accessToken");
+      this.#storeConnection(finish, onboarded, sealedToken);
+    } catch (error) {
+      await this.#restoreDirectoryMapping(directory, customer, previous);
+      throw error;
+    }
+    this.#cachedToken = { sealed: sealedToken, token };
+    if (finish.mode === "coexistence") {
+      // The alarm first, so a restart during Meta's calls still wakes the stored syncs.
+      await this.#scheduleAlarm();
+      await this.#retrySyncs();
+      await this.#scheduleAlarm();
+    }
+    const row = this.#row();
+    if (!row) {
+      throw new Error("The connection was not stored");
+    }
+    return { ok: true, connection: this.#shown(row) };
+  }
+
+  /** Meta's side of signup before anything is stored: the token, its number, the number's limit and the token's user. */
+  async #onboard(appId: string, appSecret: string, finish: SignupFinish) {
     const exchanged = await graphApi.exchangeCode(appId, appSecret, finish.code);
     if (!exchanged.ok) {
       return exchanged;
@@ -252,106 +296,109 @@ export class WhatsappConnection extends DurableObject {
       // Meta's deauthorize callback will not find this connection: its removal arrives by webhook only.
       log.warn("connection", "Meta did not say whose token the signup gave", { phoneNumberId });
     }
-    const entry = { ...customer, phoneNumberId, businessAccountId, metaUserId };
-    const previous = this.#row();
-    const claimed = await directory.claim(entry);
-    if (!claimed.ok) {
-      return claimed;
+    return {
+      ok: true as const,
+      token,
+      phoneNumberId,
+      displayNumber,
+      messagingLimit: limit.body,
+      metaUserId,
+    };
+  }
+
+  /** Registers a Cloud API number with its PIN, then subscribes the app to the account. */
+  async #joinNumber(
+    cipher: Cipher,
+    token: string,
+    phoneNumberId: string,
+    finish: SignupFinish,
+  ): Promise<Answer> {
+    if (finish.mode === "coexistence") {
+      // A coexistence number is registered already, by the WhatsApp Business app.
+      return graphApi.subscribeApp(token, finish.businessAccountId);
     }
-    /** Maps the customer's earlier number again, or none; logged when another customer took it meanwhile. */
-    const restore = async () => {
-      try {
-        const restored = previous
-          ? await directory.claim({
-              ...customer,
-              phoneNumberId: previous.phone_number_id,
-              businessAccountId: previous.business_account_id,
-              metaUserId: previous.meta_user_id,
-            })
-          : (await directory.release(customer), { ok: true as const });
-        if (!restored.ok) {
-          log.error("connection", "the earlier number could not be mapped again", {
-            product: customer.product,
-            customerId: customer.customerId,
-            reason: restored.reason,
-          });
+    const pin = await this.#pinFor(cipher, phoneNumberId);
+    // Kept before Meta sets it: a registration that works and a subscription that does not
+    // leave the number with this PIN, which registering it again needs.
+    this.#sql.exec(
+      "INSERT OR REPLACE INTO pin (phone_number_id, sealed) VALUES (?, ?)",
+      phoneNumberId,
+      await cipher.seal(pin, "pin"),
+    );
+    const registered = await graphApi.register(token, phoneNumberId, pin);
+    return registered.ok ? graphApi.subscribeApp(token, finish.businessAccountId) : registered;
+  }
+
+  /** Replaces the stored connection with the new one, and for coexistence the syncs it asks Meta for. */
+  #storeConnection(
+    finish: SignupFinish,
+    number: {
+      phoneNumberId: string;
+      displayNumber: string;
+      messagingLimit: string | null;
+      metaUserId: string | null;
+    },
+    sealedToken: string,
+  ) {
+    const connectedAt = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      this.#sql.exec("DELETE FROM connection");
+      this.#sql.exec("DELETE FROM pending_sync");
+      this.#sql.exec(
+        `INSERT INTO connection (id, mode, phone_number_id, business_account_id, display_number,
+           messaging_limit, state, failure_reason, connected_at, access_token, meta_user_id)
+         VALUES (1, ?, ?, ?, ?, ?, 'connected', NULL, ?, ?, ?)`,
+        finish.mode,
+        number.phoneNumberId,
+        finish.businessAccountId,
+        number.displayNumber,
+        number.messagingLimit,
+        connectedAt,
+        sealedToken,
+        number.metaUserId,
+      );
+      if (finish.mode === "coexistence") {
+        // Kept with the connection, so a restart before Meta takes them still asks.
+        for (const syncType of syncTypes) {
+          this.#sql.exec(
+            "INSERT INTO pending_sync (sync_type, connected_at, attempts, next_at) VALUES (?, ?, 0, ?)",
+            syncType,
+            connectedAt,
+            connectedAt,
+          );
         }
-      } catch {
-        log.error("connection", "the directory could not be restored", {
+      }
+    });
+  }
+
+  /** Maps the customer's earlier number again, or none; logged when another customer took it meanwhile. */
+  async #restoreDirectoryMapping(
+    directory: ReturnType<typeof directoryOf>,
+    customer: Customer,
+    previous: ConnectionRow | null,
+  ) {
+    try {
+      const restored = previous
+        ? await directory.claim({
+            ...customer,
+            phoneNumberId: previous.phone_number_id,
+            businessAccountId: previous.business_account_id,
+            metaUserId: previous.meta_user_id,
+          })
+        : (await directory.release(customer), { ok: true as const });
+      if (!restored.ok) {
+        log.error("connection", "the earlier number could not be mapped again", {
           product: customer.product,
           customerId: customer.customerId,
+          reason: restored.reason,
         });
       }
-    };
-    let sealedToken: string;
-    let connectedAt: number;
-    try {
-      let joined: Answer;
-      if (mode === "cloudApi") {
-        const pin = await this.#pinFor(cipher, phoneNumberId);
-        // Kept before Meta sets it: a registration that works and a subscription that does not
-        // leave the number with this PIN, which registering it again needs.
-        this.#sql.exec(
-          "INSERT OR REPLACE INTO pin (phone_number_id, sealed) VALUES (?, ?)",
-          phoneNumberId,
-          await cipher.seal(pin, "pin"),
-        );
-        const registered = await graphApi.register(token, phoneNumberId, pin);
-        joined = registered.ok ? await graphApi.subscribeApp(token, businessAccountId) : registered;
-      } else {
-        // A coexistence number is registered already, by the WhatsApp Business app.
-        joined = await graphApi.subscribeApp(token, businessAccountId);
-      }
-      if (!joined.ok) {
-        await restore();
-        return joined;
-      }
-      sealedToken = await cipher.seal(token, "accessToken");
-      connectedAt = Date.now();
-      this.ctx.storage.transactionSync(() => {
-        this.#sql.exec("DELETE FROM connection");
-        this.#sql.exec("DELETE FROM pending_sync");
-        this.#sql.exec(
-          `INSERT INTO connection (id, mode, phone_number_id, business_account_id, display_number,
-             messaging_limit, state, failure_reason, connected_at, access_token, meta_user_id)
-           VALUES (1, ?, ?, ?, ?, ?, 'connected', NULL, ?, ?, ?)`,
-          mode,
-          phoneNumberId,
-          businessAccountId,
-          displayNumber,
-          limit.body,
-          connectedAt,
-          sealedToken,
-          metaUserId,
-        );
-        if (mode === "coexistence") {
-          // Kept with the connection, so a restart before Meta takes them still asks.
-          for (const syncType of syncTypes) {
-            this.#sql.exec(
-              "INSERT INTO pending_sync (sync_type, connected_at, attempts, next_at) VALUES (?, ?, 0, ?)",
-              syncType,
-              connectedAt,
-              connectedAt,
-            );
-          }
-        }
+    } catch {
+      log.error("connection", "the directory could not be restored", {
+        product: customer.product,
+        customerId: customer.customerId,
       });
-    } catch (error) {
-      await restore();
-      throw error;
     }
-    this.#opened = { sealed: sealedToken, token };
-    if (mode === "coexistence") {
-      // The alarm first, so a restart during Meta's calls still wakes the stored syncs.
-      await this.#scheduleAlarm();
-      await this.#retrySyncs();
-      await this.#scheduleAlarm();
-    }
-    const row = this.#row();
-    if (!row) {
-      throw new Error("The connection was not stored");
-    }
-    return { ok: true, connection: this.#shown(row) };
   }
 
   /**
@@ -439,7 +486,7 @@ export class WhatsappConnection extends DurableObject {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
       await directoryOf(this.env).release(customer);
-      this.#opened = null;
+      this.#cachedToken = null;
       this.ctx.storage.transactionSync(() => {
         this.#sql.exec("DELETE FROM connection");
         this.#sql.exec("DELETE FROM pending_sync");
@@ -455,11 +502,11 @@ export class WhatsappConnection extends DurableObject {
    */
   noteEvents(
     customer: Customer,
-    notes: { route: Route; events: ConnectionEvent[] }[],
+    connectionChanges: { route: Route; events: ConnectionEvent[] }[],
   ): Promise<void> {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
-      for (const { route, events } of notes) {
+      for (const { route, events } of connectionChanges) {
         this.#note(route, events);
       }
     });
@@ -526,7 +573,7 @@ export class WhatsappConnection extends DurableObject {
 
   /** The connection can no longer send: Meta's words, or `null` when there are none. */
   #fail(reason: string | null) {
-    this.#opened = null;
+    this.#cachedToken = null;
     this.ctx.storage.transactionSync(() => {
       this.#sql.exec(
         "UPDATE connection SET state = 'failed', failure_reason = ?, access_token = NULL",
@@ -551,14 +598,14 @@ export class WhatsappConnection extends DurableObject {
       return { ok: false, reason: "connectionFailed" };
     }
     const sealed = row.access_token;
-    if (this.#opened?.sealed === sealed) {
-      return { token: this.#opened.token, sealed, row };
+    if (this.#cachedToken?.sealed === sealed) {
+      return { token: this.#cachedToken.token, sealed, row };
     }
     const cipher = await this.#cipher(customer);
     const token = await cipher.open(sealed, "accessToken");
     // Kept only while still the connection's: a signup or a failure may have run meanwhile.
     if (this.#row()?.access_token === sealed) {
-      this.#opened = { sealed, token };
+      this.#cachedToken = { sealed, token };
     }
     return { token, sealed, row };
   }

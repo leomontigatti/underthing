@@ -1,5 +1,5 @@
 import { contact } from "./contact.ts";
-import { Html, html, type Page } from "./html.ts";
+import { RawHtml, html, type Page } from "./html.ts";
 import { LEGAL, ROUTES, SITE_URL, type Lang } from "./site.ts";
 
 const labels = {
@@ -23,7 +23,7 @@ const labels = {
 
 const url = (path: string) => new URL(path, SITE_URL).href;
 
-export function layout(page: Page, css: string): string {
+export function renderDocument(page: Page, css: string): string {
   const { lang, route, title, description, body } = page;
   const other: Lang = lang === "es" ? "en" : "es";
   const paths = ROUTES[route];
@@ -50,7 +50,7 @@ export function layout(page: Page, css: string): string {
     <meta property="og:type" content="website">
     <meta property="og:locale" content="${lang === "es" ? "es_AR" : "en_US"}">
     <style>
-${new Html(css)}    </style>
+${new RawHtml(css)}    </style>
   </head>
   <body>
     <a class="skip" href="#main">${t.skip}</a>

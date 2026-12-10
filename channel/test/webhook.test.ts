@@ -18,8 +18,7 @@ beforeEach(() => {
   fakeProduct.reset();
 });
 
-/** The events the fake product stored for `customerId`, each delivery's in turn. */
-function deliveredTo(customerId: string) {
+function deliveriesForCustomer(customerId: string) {
   return fakeProduct.deliveries.filter((delivery) => delivery.customerId === customerId);
 }
 
@@ -88,7 +87,7 @@ describe("delivery", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(deliveredTo(connection.customerId)).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)).toEqual([
       {
         contractVersion: 1,
         customerId: connection.customerId,
@@ -122,7 +121,7 @@ describe("delivery", () => {
     );
 
     const ids = (customerId: string) =>
-      deliveredTo(customerId).map((delivery) =>
+      deliveriesForCustomer(customerId).map((delivery) =>
         delivery.events.map((event) => ("whatsappId" in event ? event.whatsappId : event.kind)),
       );
     expect([ids(first.customerId), ids(second.customerId)]).toEqual([
@@ -205,7 +204,7 @@ describe("rejected elements", () => {
       ),
     );
 
-    const [delivery] = deliveredTo(connection.customerId);
+    const [delivery] = deliveriesForCustomer(connection.customerId);
     expect(delivery?.events).toEqual([
       expect.objectContaining({ kind: "message", whatsappId: "wamid.A" }),
       {
@@ -225,7 +224,7 @@ describe("rejected elements", () => {
     await postWebhook(call);
     await postWebhook(call);
 
-    const keys = deliveredTo(connection.customerId).map(
+    const keys = deliveriesForCustomer(connection.customerId).map(
       (delivery) => delivery.events[0]?.kind === "rejected" && delivery.events[0].key,
     );
     expect(keys[0]).toMatch(/^[0-9a-f]{64}$/);
@@ -238,7 +237,7 @@ describe("rejected elements", () => {
 
     await postWebhook(webhookOf({ account: connection.businessAccountId, field: "calls", value }));
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       expect.objectContaining({
         kind: "rejected",
         field: "calls",
@@ -275,7 +274,7 @@ describe("statuses", () => {
       ),
     );
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       {
         kind: "status",
         whatsappId: "wamid.S",
@@ -321,7 +320,7 @@ describe("a user's edits and deletions", () => {
       webhookOf(numberChange(connection, "messages", { messages: [edit, revoke] })),
     );
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       {
         kind: "edit",
         whatsappId: "wamid.E",
@@ -356,7 +355,7 @@ describe("a user's edits and deletions", () => {
 
     await postWebhook(webhookOf(numberChange(connection, "messages", { messages: [anonymous] })));
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       expect.objectContaining({ kind: "rejected", issues: ["from"] }),
     ]);
   });
@@ -391,7 +390,7 @@ describe("coexistence's echoes", () => {
     );
 
     const user = { phone: "+5493514440000", userId: "AR.111", username: "laura" };
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       {
         kind: "echo",
         whatsappId: "wamid.Echo",
@@ -451,7 +450,7 @@ describe("coexistence's history", () => {
       webhookOf(numberChange(connection, "history", historyValue([fromBusiness, placeholder]))),
     );
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       {
         kind: "history",
         phase: 0,
@@ -503,7 +502,7 @@ describe("coexistence's history", () => {
       ),
     );
 
-    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    const events = deliveriesForCustomer(connection.customerId)[0]?.events ?? [];
     expect(events.map((event) => event.kind)).toEqual(["history", "rejected"]);
     expect(
       events[0]?.kind === "history" && events[0].threads[0]?.messages.map((m) => m.whatsappId),
@@ -523,7 +522,9 @@ describe("coexistence's history", () => {
 
     await postWebhook(webhookOf(numberChange(connection, "history", { history: [declined] })));
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([{ kind: "historyDeclined" }]);
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
+      { kind: "historyDeclined" },
+    ]);
   });
 
   it("reads history media, which comes later as messages in the history field", async () => {
@@ -539,7 +540,7 @@ describe("coexistence's history", () => {
 
     await postWebhook(webhookOf(numberChange(connection, "history", { messages: [media] })));
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       {
         kind: "historyMedia",
         whatsappId: "wamid.H2",
@@ -571,7 +572,7 @@ describe("coexistence's history", () => {
     const response = await postWebhook(call);
     const elapsed = performance.now() - started;
 
-    const [delivery] = deliveredTo(connection.customerId);
+    const [delivery] = deliveriesForCustomer(connection.customerId);
     const chunk = delivery?.events[0];
     expect(response.status).toBe(200);
     expect(chunk?.kind === "history" && chunk.threads[0]?.messages.length).toBe(5000);
@@ -617,7 +618,7 @@ describe("coexistence's contacts", () => {
       ),
     );
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       {
         kind: "contact",
         action: "add",
@@ -668,7 +669,7 @@ describe("the account's news", () => {
       ],
     });
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       { kind: "partnerRemoved", reason: "PRIMARY_INACTIVITY", initiatedBy: "SYSTEM" },
       { kind: "accountOffboarded" },
       { kind: "accountReconnected" },
@@ -702,7 +703,7 @@ describe("the account's news", () => {
       ),
     );
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       { kind: "restricted", until: 1_765_100_000_000 },
       { kind: "disabled" },
       { kind: "messagingLimit", limit: "TIER_1K" },
@@ -723,7 +724,7 @@ describe("the account's news", () => {
 
     await postWebhook(body);
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       { kind: "templateStatus", metaId: "12345678901234567890", event: "REJECTED", reason: null },
       {
         kind: "templateCategory",
@@ -756,7 +757,7 @@ describe("edge cases", () => {
 
     await postWebhook(webhookOf(numberChange(connection, "messages", { messages: elements })));
 
-    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    const events = deliveriesForCustomer(connection.customerId)[0]?.events ?? [];
     expect(events.map((event) => event.kind === "rejected" && event.issues)).toEqual([
       ["timestamp"],
       ["timestamp"],
@@ -783,7 +784,7 @@ describe("edge cases", () => {
       ],
     });
 
-    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    const events = deliveriesForCustomer(connection.customerId)[0]?.events ?? [];
     expect(events.map((event) => event.kind === "rejected" && event.issues)).toEqual([
       ["messages"],
       ["errors"],
@@ -798,7 +799,7 @@ describe("edge cases", () => {
 
     expect(response.status).toBe(200);
     expect(
-      deliveredTo(connection.customerId)[0]?.events.map(
+      deliveriesForCustomer(connection.customerId)[0]?.events.map(
         (event) => event.kind === "rejected" && event.field,
       ),
     ).toEqual(["__proto__", "constructor"]);
@@ -818,7 +819,7 @@ describe("edge cases", () => {
       ),
     );
 
-    const [status] = deliveredTo(connection.customerId)[0]?.events ?? [];
+    const [status] = deliveriesForCustomer(connection.customerId)[0]?.events ?? [];
     expect(status?.kind === "status" && status.recipient).toEqual({
       phone: "+5493514440000",
       userId: "AR.111",
@@ -867,7 +868,7 @@ describe("edge cases", () => {
       ),
     );
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       { kind: "unrestricted" },
       expect.objectContaining({ kind: "rejected", element: JSON.stringify(otherKind) }),
       { kind: "reinstated" },
@@ -890,7 +891,7 @@ describe("edge cases", () => {
 
     await postWebhook(webhookOf(numberChange(connection, "history", { message_echoes: [echo] })));
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       expect.objectContaining({
         kind: "historyMedia",
         fromBusiness: true,
@@ -906,7 +907,7 @@ describe("edge cases", () => {
       webhookOf(numberChange(connection, "history", { history: [{ errors: [{ code: 1 }] }] })),
     );
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       expect.objectContaining({ kind: "rejected", issues: ["errors"] }),
     ]);
   });
@@ -954,7 +955,7 @@ describe("edge cases, second round", () => {
       ),
     );
 
-    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    const events = deliveriesForCustomer(connection.customerId)[0]?.events ?? [];
     expect(events.map((event) => (event.kind === "rejected" ? event.issues : event.kind))).toEqual([
       ["timestamp"],
       ["edit.message"],
@@ -975,7 +976,7 @@ describe("edge cases, second round", () => {
       ),
     );
 
-    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    const events = deliveriesForCustomer(connection.customerId)[0]?.events ?? [];
     expect(events.map((event) => event.kind)).toEqual(["rejected", "message"]);
   });
 
@@ -992,7 +993,7 @@ describe("edge cases, second round", () => {
 
     await postWebhook(webhookOf(numberChange(connection, "history", { messages: [sent] })));
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       expect.objectContaining({
         kind: "historyMedia",
         fromBusiness: true,
@@ -1015,7 +1016,7 @@ describe("edge cases, second round", () => {
       webhookOf({ account: connection.businessAccountId, field: "account_update", value }),
     );
 
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       { kind: "restricted", until: 1_765_100_000_000 },
       expect.objectContaining({ kind: "rejected", issues: ["restriction_info"] }),
     ]);
@@ -1032,7 +1033,7 @@ describe("edge cases, third round", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(deliveredTo(connection.customerId)[0]?.events).toHaveLength(150_000);
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toHaveLength(150_000);
   }, 60_000);
 
   it("reads a restriction list longer than a call's arguments", async () => {
@@ -1051,7 +1052,7 @@ describe("edge cases, third round", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(deliveredTo(connection.customerId)[0]?.events).toEqual([
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
       { kind: "restricted", until: 1_765_199_999_000 },
     ]);
   }, 60_000);
@@ -1068,7 +1069,7 @@ describe("edge cases, third round", () => {
     const response = await postWebhook(body);
 
     expect(response.status).toBe(200);
-    expect(deliveredTo(connection.customerId)).toEqual([]);
+    expect(deliveriesForCustomer(connection.customerId)).toEqual([]);
   });
 
   it("rejects an edit nested in an edit, and a fractional timestamp", async () => {
@@ -1095,7 +1096,7 @@ describe("edge cases, third round", () => {
       ),
     );
 
-    const events = deliveredTo(connection.customerId)[0]?.events ?? [];
+    const events = deliveriesForCustomer(connection.customerId)[0]?.events ?? [];
     expect(events.map((event) => event.kind === "rejected" && event.issues)).toEqual([
       ["edit.message"],
       ["timestamp"],
