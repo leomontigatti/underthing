@@ -1,3 +1,5 @@
+import type { WhatsappUser } from "./events.ts";
+
 // What a product calls underthing for: everything that touches Meta (mirana's
 // ADR-0019). The product is named by its service binding's `props`, never by
 // an argument; `customerId` is the product's own id for its customer. A token
@@ -14,8 +16,11 @@ export interface MetaError {
 
 export type MetaRefusal = { ok: false; reason: "metaRefused"; metaError: MetaError };
 
-/** The customer has no connection, or its token was refused or it was left: signup runs again. */
+/** The customer has no connection, or it is not `connected` (see `Connection.state`). */
 export type NotConnected = { ok: false; reason: "notConnected" | "connectionFailed" };
+
+/** Whom a message goes to: their phone number (E.164), or Meta's business-scoped user id when there is no number. */
+export type Recipient = { phone: string } | { userId: string };
 
 export interface Connection {
   mode: ConnectionMode;
@@ -25,8 +30,14 @@ export interface Connection {
   displayNumber: string;
   /** Meta's messaging limit, such as `TIER_250`; `null` when Meta gave none. */
   messagingLimit: string | null;
-  /** `failed`: Meta refused its token, or the customer removed underthing. */
-  state: "connected" | "failed";
+  /**
+   * `failed`: Meta refused its token (`tokenRefused`) or underthing was removed
+   * (`partnerRemoved`): signup runs again. `offboarded`: a coexistence number
+   * left the platform (`accountOffboarded`), until it reconnects.
+   */
+  state: "connected" | "failed" | "offboarded";
+  /** Meta's message for a failure; `null` otherwise. */
+  failureReason: string | null;
   /** Unix milliseconds. */
   connectedAt: number;
 }
@@ -53,12 +64,11 @@ export type SignupResult =
   | {
       ok: false;
       /** The account has no such number, or the number or account is another customer's. */
-      reason: "numberNotOnAccount" | "numberTaken" | "accountTaken";
+      reason: "numberNotInAccount" | "numberTaken" | "accountTaken";
     };
 
 export interface TemplateMessage {
-  /** E.164. */
-  to: string;
+  to: Recipient;
   templateName: string;
   languageCode: string;
   /** The value of each named variable the template's body uses. */
@@ -67,9 +77,9 @@ export interface TemplateMessage {
   buttonPayloads?: { index: number; payload: string }[];
 }
 
-/** Meta's id for the message, and its WhatsApp id for the recipient, the number its replies come from. */
+/** Meta's id for the message, and the recipient as Meta names them, as their replies will come. */
 export type SendResult =
-  | { ok: true; messageId: string; waId: string | null }
+  | { ok: true; messageId: string; recipient: WhatsappUser | null }
   | MetaRefusal
   | NotConnected;
 
@@ -79,12 +89,16 @@ export interface TemplateDraft {
   name: string;
   languageCode: string;
   body: string;
-  examples: { param_name: string; example: string }[];
+  examples: { name: string; example: string }[];
   /** Its quick-reply buttons' labels, in order. */
   buttons: readonly string[];
 }
 
-/** A message's media as Meta streams it, all of it or the byte range asked for. */
+/**
+ * A message's media as Meta streams it, all of it or the byte range asked for.
+ * `body` is a byte stream, as RPC requires: a fake must build it with
+ * `type: "bytes"` or take it from a `Response`.
+ */
 export type MediaResult =
   | {
       ok: true;
@@ -114,12 +128,17 @@ export interface WhatsappChannel {
   finishSignup(customerId: string, finish: SignupFinish): Promise<SignupResult>;
   /** The customer's connection, or `null` when it has none. */
   connection(customerId: string): Promise<Connection | null>;
-  /** Forgets the customer's connection and its token. A coexistence customer leaves from the WhatsApp Business app instead. */
+  /**
+   * Forgets the customer's connection and its token on underthing's side; the
+   * number's PIN is kept, so the same number can register again. A coexistence
+   * number cannot be deregistered through the API: it stays on the platform
+   * until the customer leaves from the WhatsApp Business app.
+   */
   disconnect(customerId: string): Promise<{ ok: true }>;
   /** Sends an approved template. */
   sendTemplate(customerId: string, message: TemplateMessage): Promise<SendResult>;
   /** Sends free text, which Meta accepts only inside the customer service window. */
-  sendText(customerId: string, message: { to: string; text: string }): Promise<SendResult>;
+  sendText(customerId: string, message: { to: Recipient; text: string }): Promise<SendResult>;
   /** Marks `messageId` and every earlier message read, and shows the business typing. */
   showTyping(
     customerId: string,
