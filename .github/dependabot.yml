@@ -1,0 +1,23 @@
+# Dependabot bumps only the GitHub Actions pins. The npm packages and the tools
+# pinned by hand (gitleaks, actionlint, zizmor, Node, pnpm) move with the weekly
+# update task, since a bump often needs an edit beside it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A release has to be a week old, like npm's three-day `minimumReleaseAge`.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+    # A major bump is read by hand: it can change what an action does.
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]

@@ -2,7 +2,14 @@
   "name": "underthing",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "check": "pnpm -r --if-present check"
+    "check": "pnpm -r --if-present check",
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build",
+    "prepare": "git config core.hooksPath .githooks || true"
   }
 }

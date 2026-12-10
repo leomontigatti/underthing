@@ -1,0 +1,13 @@
+# Secret detection for this repo. It runs in two places: `.githooks/pre-commit`
+# over the staged diff, and the `checks` job in .github/workflows/ci.yml over the
+# PR's commits. Both read this file.
+#
+# gitleaks is the client-side half of the gate. The server-side half is GitHub
+# secret scanning with push protection (on since 2026-12-10), which owns
+# provider tokens. The upstream ruleset already covers Meta's access tokens;
+# a rule goes here only for a shape it misses.
+
+title = "underthing"
+
+[extend]
+useDefault = true
