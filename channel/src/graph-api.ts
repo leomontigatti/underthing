@@ -255,17 +255,16 @@ async function sendMessage(
   to: Recipient,
   content: MessageContent,
 ): Promise<Sent> {
+  // Built before the call, so a malformed message throws as the product's mistake, not as an unknown outcome.
+  const body = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    ...addressOf(to),
+    ...content,
+  };
   let answer: Answer;
   try {
-    answer = await call(`${id(phoneNumberId)}/messages`, token, {
-      method: "POST",
-      body: {
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        ...addressOf(to),
-        ...content,
-      },
-    });
+    answer = await call(`${id(phoneNumberId)}/messages`, token, { method: "POST", body });
   } catch (error) {
     // No answer in time, or one that is neither Meta's acceptance nor its error: the message
     // may have gone out, so the product must not send it again as if refused.

@@ -58,7 +58,9 @@ it with `pnpm exec wrangler secrets-store secret create <store-id> --name <name>
   up.
 - **Event times (contract 1.1)**: a template, number or account event's
   `at` is its webhook entry's `time`; an entry without one takes the call's
-  time, never older than Meta's. Deauthorize's `partnerRemoved` takes the
+  time, never older than Meta's. Such an event is never dropped as an
+  earlier connection's, so a repeated old call without `time` could still
+  reach a new connection: Meta's entries carry `time`. Deauthorize's `partnerRemoved` takes the
   signed request's `issued_at`.
 - **An earlier connection's events**: each connection keeps when its signup
   began (`signup_began_at`, stamped before Meta is first called and stored

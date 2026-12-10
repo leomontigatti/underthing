@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import type { SignupFinish } from "@underthing/contract";
+import type { Recipient, SignupFinish } from "@underthing/contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -950,15 +950,58 @@ describe("account events from before the connection's signup", () => {
       cloudApiFinish(other.accountId, other.phoneNumberId),
     );
     const afterFailure = await signupBeganAt(first.customerId);
-    replaceMetaRoutes(signupRoutes(other.accountId, other.phoneNumberId));
-    const before = Date.now();
+    // The clock stands still until Meta first answers, five seconds later.
+    const began = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(began);
+    const routes = signupRoutes(other.accountId, other.phoneNumberId);
+    replaceMetaRoutes({
+      ...routes,
+      "GET /oauth/access_token": () => {
+        vi.setSystemTime(began + 5000);
+        return routes["GET /oauth/access_token"]();
+      },
+    });
     const succeeded = await channel().finishSignup(
       first.customerId,
       cloudApiFinish(other.accountId, other.phoneNumberId),
     );
+    vi.useRealTimers();
 
     expect([failed.ok, afterFailure, succeeded.ok]).toEqual([false, 1000, true]);
-    expect(await signupBeganAt(first.customerId)).toBeGreaterThanOrEqual(before);
+    expect(await signupBeganAt(first.customerId)).toBe(began);
+  });
+
+  it("drops an earlier connection's event the outbox still holds, rather than deliver it", async () => {
+    const { customerId } = await connected();
+    const stub = connectionOf(env, { product: "fake", customerId });
+
+    const outbox = await runInDurableObject(stub, async (instance, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO outbox (event, created_at, attempts, next_at)
+         VALUES ('{"kind":"partnerRemoved","reason":null,"initiatedBy":"USER","at":1000}', 0, 1, 0)`,
+      );
+      await instance.alarm();
+      return state.storage.sql.exec("SELECT id FROM outbox").toArray();
+    });
+
+    expect([outbox, fakeProduct.deliveries]).toEqual([[], []]);
+  });
+
+  it("answers 200 without calling the product when every event was an earlier connection's", async () => {
+    const { customerId, accountId } = await connected();
+    fakeProduct.answers.set(customerId, { ok: false, reason: "busy" });
+
+    const response = await postWebhook(
+      webhookOf({
+        account: accountId,
+        field: "account_update",
+        value: { event: "ACCOUNT_OFFBOARDED" },
+        time: 1_000_000_000,
+      }),
+    );
+
+    expect([response.status, fakeProduct.deliveries]).toEqual([200, []]);
   });
 });
 
@@ -979,6 +1022,18 @@ describe("a send whose outcome is unknown", () => {
 
     expect(results).toEqual(Array(3).fill({ ok: false, reason: "outcomeUnknown" }));
     expect((await channel().connection(customerId))?.state).toBe("connected");
+  });
+
+  it("throws for a recipient the product got wrong, before calling Meta, rather than say the outcome is unknown", async () => {
+    const { customerId } = await connected();
+    replaceMetaRoutes({});
+
+    // A product could send anything over RPC: here, no recipient at all.
+    const nobody: Recipient = JSON.parse("null");
+    const sent = await failure(channel().sendText(customerId, { to: nobody, text: "x" }));
+
+    expect(sent).not.toBe("resolved");
+    expect(meta?.calls).toEqual([]);
   });
 
   it("still gives back Meta's refusal as metaRefused", async () => {
@@ -1024,13 +1079,20 @@ describe("a malformed signup finish", () => {
 describe("the alarm at its boundaries", () => {
   const day = 24 * 60 * 60_000;
 
-  /** Runs the connection's alarm once, now, and gives back its outbox and pending syncs. */
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Runs the connection's alarm once with the clock stopped at `now`, and gives back its outbox and pending syncs. */
   function alarmOf(customerId: string, setUp: (sql: SqlStorage, now: number) => void) {
     const stub = connectionOf(env, { product: "fake", customerId });
     return runInDurableObject(stub, async (instance, state) => {
       const now = Date.now();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(now);
       setUp(state.storage.sql, now);
       await instance.alarm();
+      vi.useRealTimers();
       return {
         now,
         outbox: state.storage.sql
@@ -1045,7 +1107,7 @@ describe("the alarm at its boundaries", () => {
     });
   }
 
-  it("gives up an outbox event past seven days, and keeps one just inside them for a retry in 30 seconds", async () => {
+  it("gives up an outbox event a millisecond past seven days, and keeps one at seven days for a retry in 30 seconds", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { customerId } = await connected();
     fakeProduct.answers.set(customerId, { ok: false, reason: "busy" });
@@ -1053,16 +1115,16 @@ describe("the alarm at its boundaries", () => {
     const { now, outbox } = await alarmOf(customerId, (sql, at) => {
       sql.exec(
         `INSERT INTO outbox (event, created_at, attempts, next_at) VALUES
-           ('{"kind":"accountOffboarded","at":1}', ?, 5, 0),
-           ('{"kind":"accountReconnected","at":2}', ?, 0, 0)`,
-        at - 7 * day - 60_000,
-        at - 7 * day + 60_000,
+           ('{"kind":"accountOffboarded"}', ?, 5, 0),
+           ('{"kind":"accountReconnected"}', ?, 0, 0)`,
+        at - 7 * day - 1,
+        at - 7 * day,
       );
     });
 
-    expect(
-      outbox.map((row) => ({ ...row, next_at: Math.floor((row.next_at - now) / 1000) })),
-    ).toEqual([{ event: '{"kind":"accountReconnected","at":2}', attempts: 1, next_at: 30 }]);
+    expect(outbox).toEqual([
+      { event: '{"kind":"accountReconnected"}', attempts: 1, next_at: now + 30_000 },
+    ]);
   });
 
   it("waits twice as long after each failure, and never more than an hour", async () => {
@@ -1081,11 +1143,10 @@ describe("the alarm at its boundaries", () => {
       waits.push((outbox[0]?.next_at ?? 0) - now);
     }
 
-    // The alarm reads the clock a moment after the test does: whole seconds are compared.
-    expect(waits.map((wait) => Math.floor(wait / 1000))).toEqual([60, 1920, 3600, 3600]);
+    expect(waits).toEqual([60_000, 1_920_000, 3_600_000, 3_600_000]);
   });
 
-  it("delivers an outbox event due by now, and leaves one due in a minute", async () => {
+  it("delivers an outbox event due this millisecond, and leaves one due the next", async () => {
     const { customerId } = await connected();
 
     const { outbox } = await alarmOf(customerId, (sql, at) => {
@@ -1096,7 +1157,7 @@ describe("the alarm at its boundaries", () => {
         at,
         at,
         at,
-        at + 60_000,
+        at + 1,
       );
     });
 
@@ -1106,7 +1167,7 @@ describe("the alarm at its boundaries", () => {
     ]);
   });
 
-  it("drops a coexistence sync past its 24 hours without asking Meta, and asks for one just inside them", async () => {
+  it("asks again for a coexistence sync at 24 hours, and drops one a millisecond past them without asking Meta", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const customer = freshCustomer();
     meta = fakeMeta({
@@ -1134,9 +1195,9 @@ describe("the alarm at its boundaries", () => {
       );
     };
 
-    const inside = await alarmOf(customer.customerId, pendingSince(day - 60_000));
+    const inside = await alarmOf(customer.customerId, pendingSince(day));
     const askedInside = asked.calls.length;
-    const past = await alarmOf(customer.customerId, pendingSince(day + 60_000));
+    const past = await alarmOf(customer.customerId, pendingSince(day + 1));
 
     expect([inside.syncs, askedInside]).toEqual([[], 2]);
     expect([past.syncs, asked.calls.length]).toEqual([[], 2]);

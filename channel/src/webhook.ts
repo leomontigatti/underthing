@@ -118,11 +118,9 @@ export async function handleWebhook(request: Request, env: Cloudflare.Env): Prom
         customer,
         connectionChanges,
       );
-      return deliver(
-        env,
-        customer,
-        events.filter((event) => !predatesSignup(event, signupBeganAt)),
-      );
+      const current = events.filter((event) => !predatesSignup(event, signupBeganAt));
+      // All of them an earlier connection's: nothing to store, so nothing a product could refuse.
+      return current.length === 0 ? { ok: true } : deliver(env, customer, current);
     }),
   );
   return new Response(null, { status: results.every((result) => result.ok) ? 200 : 500 });

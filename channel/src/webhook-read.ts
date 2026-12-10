@@ -46,7 +46,7 @@ const metaWebhook = z.object({
 /** An entry: its id is the WhatsApp Business account's, its time when Meta says its changes happened. */
 const metaEntry = z.looseObject({
   id: z.string().optional(),
-  time: seconds.optional().catch(undefined),
+  time: z.unknown().optional(),
   changes: z.array(z.unknown()),
 });
 
@@ -655,7 +655,12 @@ function accountEventsOf(update: z.infer<typeof metaAccountUpdate>, at: number):
  * A change about the account: a template's status or category, or the
  * number's limits and lifecycle, each at `at`, Meta's time for its entry.
  */
-function readAccountChange(field: string, value: ChangeValue, out: Read[], at: number) {
+function readAccountChange(field: string, value: ChangeValue, out: Read[], at: number | null) {
+  // Without a time it can be told apart by, an account event is not read: the product gets it unread.
+  if (at === null) {
+    out.push(rejected(field, value, ["time"]));
+    return;
+  }
   switch (field) {
     case "message_template_status_update": {
       const status = readOrRejectElement(field, metaTemplateStatus, value, out);
@@ -749,7 +754,7 @@ interface ReadOne {
   read: Read[];
 }
 
-function readChange(raw: unknown, accountId: string | undefined, at: number): ReadOne {
+function readChange(raw: unknown, accountId: string | undefined, at: number | null): ReadOne {
   const route = routeOf(raw, accountId);
   const change = metaChange.safeParse(raw);
   if (!change.success) {
@@ -825,6 +830,15 @@ function nestingOf(body: string): number {
   return deepest;
 }
 
+/** An entry's time as an event's `at`: `receivedAt` when Meta sent none, `null` when it does not read. */
+function entryTime(time: unknown, receivedAt: number): number | null {
+  if (time === undefined) {
+    return receivedAt;
+  }
+  const read = seconds.safeParse(time);
+  return read.success ? read.data : null;
+}
+
 /**
  * A signed webhook body's changes, each with its events in Meta's order and
  * where they go; `null` when the body is not Meta's webhook at all. An entry
@@ -860,7 +874,11 @@ export async function readWebhook(body: string): Promise<ReadChange[] | null> {
       continue;
     }
     for (const rawChange of entry.data.changes) {
-      const { route, read } = readChange(rawChange, entry.data.id, entry.data.time ?? receivedAt);
+      const { route, read } = readChange(
+        rawChange,
+        entry.data.id,
+        entryTime(entry.data.time, receivedAt),
+      );
       changes.push({ route, events: await keyed(read) });
     }
   }

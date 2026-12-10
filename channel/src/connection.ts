@@ -807,6 +807,11 @@ export class WhatsappConnection extends DurableObject {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- the outbox holds only events this object wrote with JSON.stringify.
       const event = JSON.parse(row.event) as ChannelEvent;
+      // A signup since it was kept made it an earlier connection's.
+      if (predatesSignup(event, this.#row()?.signup_began_at ?? null)) {
+        this.#sql.exec("DELETE FROM outbox WHERE id = ?", row.id);
+        continue;
+      }
       const result = await deliver(this.env, customer, [event]);
       if (result.ok) {
         this.#sql.exec("DELETE FROM outbox WHERE id = ?", row.id);

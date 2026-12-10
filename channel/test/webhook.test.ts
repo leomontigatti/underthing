@@ -1173,6 +1173,35 @@ describe("event times", () => {
     expect(at).toBeLessThanOrEqual(after);
   });
 
+  it("hands over unread an account event whose entry's time does not read, and still reads a message beside it", async () => {
+    const connection = await connectInDirectory();
+    const value = { event: "ACCOUNT_OFFBOARDED" };
+
+    await postWebhook(
+      webhookOf(
+        {
+          account: connection.businessAccountId,
+          field: "account_update",
+          value,
+          time: "soon",
+        },
+        {
+          ...numberChange(connection, "messages", { messages: [textMessage("wamid.T", "hola")] }),
+          time: "soon",
+        },
+      ),
+    );
+
+    expect(deliveriesForCustomer(connection.customerId)[0]?.events).toEqual([
+      expect.objectContaining({
+        kind: "rejected",
+        element: JSON.stringify(value),
+        issues: ["time"],
+      }),
+      expect.objectContaining({ kind: "message", whatsappId: "wamid.T" }),
+    ]);
+  });
+
   it("lists another kind of restriction with no end as until Meta lifts it", async () => {
     const connection = await connectInDirectory();
 

@@ -78,7 +78,7 @@ export const entryAt = entrySeconds * 1000;
 
 /** A webhook call with one entry per change, each for its account, at `time` (Unix seconds). */
 export function webhookOf(
-  ...changes: { account: string; field: string; value: unknown; time?: number }[]
+  ...changes: { account: string; field: string; value: unknown; time?: unknown }[]
 ) {
   return {
     object: "whatsapp_business_account",
