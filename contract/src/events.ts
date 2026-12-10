@@ -1,3 +1,5 @@
+import type { contractVersion } from "./index.ts";
+
 // The events underthing hands a product: Meta's WhatsApp webhook, read once,
 // here, into the product's terms (mirana's ADR-0019). The words Meta uses for
 // a status or a category are passed as Meta sends them; a product maps them.
@@ -8,6 +10,7 @@
  * out usernames, any webhook) may leave the phone number out.
  */
 export interface WhatsappUser {
+  // At least one of `phone` and `userId` is set.
   /** E.164, `+` included; `null` when Meta left it out. */
   phone: string | null;
   /** Meta's business-scoped user id; `null` when Meta gave none. */
@@ -24,6 +27,10 @@ export interface MessageContent {
   text: string | null;
   /** The message object as Meta sent it, JSON. */
   payload: string;
+  /** The message a reaction is to. */
+  reactsTo?: string;
+  /** The message it answers; a forwarded message names none. */
+  repliesTo?: string;
 }
 
 /** A message a WhatsApp user sent the business. */
@@ -36,35 +43,42 @@ export interface IncomingMessage extends MessageContent {
   profileName: string | null;
   /** When Meta says it was sent, Unix milliseconds. */
   sentAt: number;
-  /** The message a reaction is to. */
-  reactsTo?: string;
-  /** The message it answers; a forwarded message names none. */
-  repliesTo?: string;
   /** The payload set on a template's quick-reply button the user tapped. */
   buttonPayload?: string;
 }
 
-/** The user edited a message they sent: `originalId`'s content is now this. */
+/**
+ * A message was edited: `originalId`'s content is now this. By the user, or,
+ * on a coexistence number, by the business in the WhatsApp Business app.
+ */
 export interface EditedMessage extends MessageContent {
   kind: "edit";
   whatsappId: string;
   originalId: string;
-  from: WhatsappUser;
+  /** The user of the conversation, whoever edited. */
+  user: WhatsappUser;
+  byBusiness: boolean;
   /** Unix milliseconds. */
   at: number;
 }
 
-/** The user deleted a message they sent. */
+/** A message was deleted, by the user or (coexistence) by the business. */
 export interface RevokedMessage {
   kind: "revoke";
   whatsappId: string;
   originalId: string;
-  from: WhatsappUser;
+  /** The user of the conversation, whoever deleted. */
+  user: WhatsappUser;
+  byBusiness: boolean;
   /** Unix milliseconds. */
   at: number;
 }
 
-/** A message the business sent with the WhatsApp Business app or a companion device (coexistence only). */
+/**
+ * A message the business sent with the WhatsApp Business app or a companion
+ * device (coexistence only). An echo that edits or deletes an earlier message
+ * comes as an `edit` or `revoke` event instead.
+ */
 export interface EchoedMessage extends MessageContent {
   kind: "echo";
   whatsappId: string;
@@ -116,22 +130,35 @@ export type NumberEvent =
   | { kind: "reinstated" }
   | { kind: "messagingLimit"; limit: string };
 
-/** The customer removed underthing from their account, in Meta's words when Meta gave them. */
+/**
+ * underthing no longer serves the customer's account: the customer removed it,
+ * or Meta disconnected the number (`initiatedBy` `SYSTEM`, such as after the
+ * phone was inactive). The connection is failed.
+ */
 export interface PartnerRemoved {
   kind: "partnerRemoved";
-  /** Such as `ACCOUNT_DISCONNECTED` or `PRIMARY_INACTIVITY`. */
+  /** Meta's word, such as `ACCOUNT_DISCONNECTED` or `PRIMARY_INACTIVITY`. */
   reason: string | null;
-  initiatedBy: "USER" | "SYSTEM" | null;
+  /** Meta's word: `USER` or `SYSTEM`. */
+  initiatedBy: string | null;
 }
 
-/** A coexistence number left the platform (`offboarded`) or came back to it (`reconnected`). */
+/** A coexistence number left the platform (the connection's state becomes `offboarded`) or came back to it (`connected` again). */
 export interface AccountLifecycle {
   kind: "accountOffboarded" | "accountReconnected";
 }
 
-/** Meta refused the connection's token on a call underthing made: the connection is failed until signup runs again. */
+/**
+ * Meta refused the connection's current token on a call underthing made: the
+ * connection is failed until signup runs again. A refusal of an earlier token,
+ * answered late, is not delivered; `connectedAt` names the connection, so a
+ * product can still drop one from before a new signup.
+ */
 export interface TokenRefused {
   kind: "tokenRefused";
+  phoneNumberId: string;
+  /** The refused connection's `connectedAt`. */
+  connectedAt: number;
   code: number | null;
   message: string;
 }
@@ -141,7 +168,7 @@ export interface HistoryMessage extends MessageContent {
   whatsappId: string;
   /** Sent by the business (`true`) or by the user. */
   fromBusiness: boolean;
-  /** When the recipient's device received it, Unix milliseconds. */
+  /** Meta's device timestamp for it, Unix milliseconds. */
   sentAt: number;
   /** Its last delivery status, in Meta's word (`read`, `played`, …). */
   status: string | null;
@@ -166,7 +193,9 @@ export interface HistoryChunk {
 export interface HistoryMedia extends MessageContent {
   kind: "historyMedia";
   whatsappId: string;
-  to: WhatsappUser;
+  user: WhatsappUser;
+  fromBusiness: boolean;
+  /** Unix milliseconds. */
   sentAt: number;
 }
 
@@ -194,6 +223,8 @@ export interface ContactChange {
  */
 export interface RejectedElement {
   kind: "rejected";
+  /** The SHA-256 of `field` and `element`, hex: the same element delivered again has the same key. */
+  key: string;
   /** The webhook field it came in, such as `messages`. */
   field: string | null;
   element: string;
@@ -224,13 +255,17 @@ export type ChannelEvent =
  * come again: Meta repeats a whole call when any customer of it failed.
  */
 export interface Delivery {
-  contractVersion: number;
+  contractVersion: typeof contractVersion;
   /** The product's own id for its customer (for mirana, the organization's). */
   customerId: string;
   events: ChannelEvent[];
 }
 
-/** Whether the product stored the delivery; anything but `ok` makes Meta retry the call. */
+/**
+ * Whether the product stored the delivery; a thrown error counts as not `ok`.
+ * For a webhook call, not `ok` answers Meta 500, and Meta retries the call
+ * for up to 7 days. For an event outside a call, underthing retries it itself.
+ */
 export type DeliveryResult = { ok: true } | { ok: false; reason: string };
 
 /**
