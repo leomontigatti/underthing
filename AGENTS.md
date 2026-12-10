@@ -6,8 +6,10 @@ one package per folder, each deployed on its own:
 - `site/`: the website at underthing.dev (home, privacy policy, data deletion
   instructions), in Spanish (Argentina, `vos`) with an English copy of each
   page under `/en/`.
-- `channel/` and `contract/` (coming): the WhatsApp channel service that
-  products such as mirana use, and the types of its contract with them. The
+- `contract/`: the types of the WhatsApp channel's contract with each product
+  that uses it, such as mirana. A change to it is a change to every product:
+  within a version only add (README in the folder).
+- `channel/` (coming): the WhatsApp channel service itself. The
   decisions behind them are mirana's ADR-0018 and ADR-0019
   (<https://github.com/leomontigatti/mirana/tree/main/docs/adr>).
 
