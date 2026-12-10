@@ -22,6 +22,7 @@ folder. Node is pinned in `.nvmrc`, pnpm in `packageManager`.
 | Each PR and `main` | `ci.yml`: `checks` (gitleaks over the PR's commits, `pnpm audit --prod`, `pnpm check`, `pnpm test`, the site's build, `check:html` and `check:todos`) and `actions-gate` (zizmor and actionlint)          |
 | Each PR            | `pr-title` (a conventional commit with an English subject), `test-edits` (no test on `main` deleted or weakened, unless the owner adds `allow-test-edits`) and `review-record` (`docs/agents/review.md`)  |
 | GitHub             | Secret scanning with push protection refuses a push that carries a known provider's token                                                                                                                 |
+| `main`             | The ruleset `main`: changes arrive only by a squashed PR whose five checks above pass; no force push, no deletion, no bypass                                                                              |
 
 Root commands:
 
@@ -43,7 +44,8 @@ tests.
 [releases](https://github.com/gitleaks/gitleaks/releases) into `~/.local/bin`.
 Dependabot bumps only the Actions pins; the npm packages and the hand-pinned
 tools move by [docs/dependency-updates.md](docs/dependency-updates.md), a weekly
-T3 task once the owner schedules it.
+T3 task. A Dependabot PR touches `.github/workflows/`, so it merges only once
+its `## Review` record has the full tier.
 
 ## The site
 
