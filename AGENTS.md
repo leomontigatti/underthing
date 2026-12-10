@@ -21,6 +21,11 @@ with `pnpm --filter <package> <script>`. Install once, at the root.
 This repository is public: never commit a secret, a token, a customer's data or
 anything personal the owner has not published.
 
+Commits go through `.githooks/pre-commit` (gitleaks, then `pnpm check`) and
+PRs through CI (README.md § Checks). Never skip the hook with `--no-verify`;
+fix what it finds. A gitleaks finding that is not a secret is allowlisted in
+`.gitleaks.toml` with a comment, never by rewording the line to dodge the rule.
+
 ## The site (`site/`)
 
 - Plain HTML from a TypeScript build script (`src/build.ts`), no framework and

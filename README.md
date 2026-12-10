@@ -11,7 +11,21 @@ underthing's code, as a pnpm workspace:
 | `contract/` | The types of the channel's contract with each product        | none                 |
 
 Install once at the root with `pnpm install`; run a package's scripts from its
-folder.
+folder. Node is pinned in `.nvmrc`, pnpm in `packageManager`.
+
+## Checks
+
+| Where             | What runs                                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Each commit       | `.githooks/pre-commit`: gitleaks over the staged diff (skipped with a warning when it is not installed), then `pnpm check` (every package's types) |
+| Each PR and `main` | `.github/workflows/ci.yml`. `checks`: gitleaks over the PR's commits, `pnpm audit --prod` (high and critical), `pnpm check`, `pnpm test`, and the site's build, `check:html` and `check:todos`. `actions-gate`: zizmor and actionlint over the workflows |
+| GitHub            | Secret scanning with push protection refuses a push that carries a known provider's token                                                |
+
+`pnpm install` wires the hook (the root `prepare` script sets
+`core.hooksPath`). gitleaks reads `.gitleaks.toml`; install it from its
+[releases](https://github.com/gitleaks/gitleaks/releases) into `~/.local/bin`.
+Dependabot bumps only the Actions pins; the npm packages and the hand-pinned
+tools are moved by hand until the weekly dependency update exists.
 
 ## The site
 

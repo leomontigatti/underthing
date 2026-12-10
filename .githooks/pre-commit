@@ -1,0 +1,17 @@
+#!/bin/sh
+# Wired by the root `prepare` script (`git config core.hooksPath .githooks`),
+# which `pnpm install` runs. Any failing command stops the commit.
+set -e
+
+# Secrets first: nothing else matters if the commit carries a credential.
+# Config in `.gitleaks.toml`. gitleaks is not a pnpm dependency, so a missing
+# binary warns and lets the commit through; CI's `checks` job runs the same
+# scan and fails.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --no-banner --redact --verbose
+else
+  echo "gitleaks not installed, secret scan skipped; CI still runs it" >&2
+fi
+
+# Types over every package: a staged-only check cannot see a broken import elsewhere.
+pnpm check
