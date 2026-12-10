@@ -20,9 +20,27 @@ export default defineConfig({
         },
         serviceBindings: {
           PRODUCT_FAKE: { name: "underthing-channel", entrypoint: "FakeProduct" },
+          // The channel as products reach it: the fake product's binding, and two it must refuse.
+          CHANNEL_AS_FAKE: {
+            name: "underthing-channel",
+            entrypoint: "WhatsappChannel",
+            props: { product: "fake", contractVersion: 1 },
+          },
+          CHANNEL_AS_STRANGER: {
+            name: "underthing-channel",
+            entrypoint: "WhatsappChannel",
+            props: { product: "stranger", contractVersion: 1 },
+          },
+          CHANNEL_AS_FAKE_V2: {
+            name: "underthing-channel",
+            entrypoint: "WhatsappChannel",
+            props: { product: "fake", contractVersion: 2 },
+          },
         },
       },
     }),
   ],
-  test: { include: ["test/**/*.test.ts"] },
+  // One file at a time: every file shares the one directory object, and files run side by side
+  // left a directory call hanging now and then.
+  test: { include: ["test/**/*.test.ts"], fileParallelism: false },
 });

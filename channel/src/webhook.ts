@@ -1,5 +1,6 @@
 import type { ChannelEvent } from "@underthing/contract";
 
+import { connectionOf } from "./connection.ts";
 import { directoryOf } from "./directory.ts";
 import type { Customer } from "./directory.ts";
 import { log } from "./log.ts";
@@ -48,6 +49,8 @@ function ownerFinder(env: Cloudflare.Env) {
 interface CustomerEvents {
   customer: Customer;
   events: ChannelEvent[];
+  /** The events that change the connection, each change's with the route it came by. */
+  notes: { route: Route; events: ChannelEvent[] }[];
 }
 
 /** The call's events by customer, in Meta's order, and how many changes went to no one. */
@@ -65,15 +68,27 @@ async function eventsByCustomer(env: Cloudflare.Env, changes: ReadChange[]) {
       continue;
     }
     const key = JSON.stringify([customer.product, customer.customerId]);
-    const ours = byCustomer.get(key) ?? { customer, events: [] };
+    const ours = byCustomer.get(key) ?? { customer, events: [], notes: [] };
     // One by one: a change of many elements would pass the runtime's limit on arguments.
     for (const event of change.events) {
       ours.events.push(event);
+    }
+    const notes = change.events.filter((event) => connectionKinds.has(event.kind));
+    if (change.route && notes.length > 0) {
+      ours.notes.push({ route: change.route, events: notes });
     }
     byCustomer.set(key, ours);
   }
   return { byCustomer: [...byCustomer.values()], unrouted };
 }
+
+/** The events that change the connection itself. */
+const connectionKinds = new Set<ChannelEvent["kind"]>([
+  "partnerRemoved",
+  "accountOffboarded",
+  "accountReconnected",
+  "messagingLimit",
+]);
 
 /** Serves `/whatsapp/webhook`. */
 export async function handleWebhook(request: Request, env: Cloudflare.Env): Promise<Response> {
@@ -104,7 +119,13 @@ export async function handleWebhook(request: Request, env: Cloudflare.Env): Prom
     log.warn("webhook", "dropped changes for an id no connection has", { changes: unrouted });
   }
   const results = await Promise.all(
-    byCustomer.map(({ customer, events }) => deliver(env, customer, events)),
+    byCustomer.map(async ({ customer, events, notes }) => {
+      // What the events change in the connection first, so the product reads it changed.
+      if (notes.length > 0) {
+        await connectionOf(env, customer).noteEvents(customer, notes);
+      }
+      return deliver(env, customer, events);
+    }),
   );
   return new Response(null, { status: results.every((result) => result.ok) ? 200 : 500 });
 }
