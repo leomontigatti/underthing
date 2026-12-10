@@ -39,5 +39,9 @@ pnpm check   # tsc
   - `otherRestrictions`, the restrictions of kinds other than business-started messaging;
   - `outcomeUnknown` on a send, for an answer that never came or could not be read;
   - `invalidFinish` on a signup;
+  - before taking 1.1, check every failure branch that reads `metaError`
+    after ruling out only `notConnected` and `connectionFailed`: test for
+    `reason === "metaRefused"` instead, since `outcomeUnknown` and
+    `invalidFinish` carry none;
   - documented: `restricted.until`'s unit, an edit's `type`, the rejected element's `key`, and the product's entrypoint name.
 - **1.0**: the first contract.
