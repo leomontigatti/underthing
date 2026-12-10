@@ -42,7 +42,7 @@ async function signedRequest(payload: unknown, secret = appSecret) {
 }
 
 /** A time Meta signs at after the tests' connections were made: the next whole second. */
-const nowSeconds = () => Math.floor(Date.now() / 1000) + 1;
+const nextWholeSecond = () => Math.floor(Date.now() / 1000) + 1;
 
 function deauthorize(signed: string) {
   return exports.default.fetch(
@@ -77,7 +77,11 @@ describe("Meta's deauthorize callback", () => {
     const bystander = await connectedBy(freshId());
 
     const response = await deauthorize(
-      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: nowSeconds(), user_id: userId }),
+      await signedRequest({
+        algorithm: "HMAC-SHA256",
+        issued_at: nextWholeSecond(),
+        user_id: userId,
+      }),
     );
     await runDurableObjectAlarm(connectionOf(env, { product: "fake", customerId }));
     await vi.waitFor(() => expect(fakeProduct.deliveries).toHaveLength(1));
@@ -127,7 +131,7 @@ describe("the deauthorize callback's edges", () => {
     const response = await deauthorize(
       await signedRequest({
         algorithm: "HMAC-SHA256",
-        issued_at: nowSeconds() - 3600,
+        issued_at: nextWholeSecond() - 3600,
         user_id: userId,
       }),
     );
@@ -160,7 +164,11 @@ describe("the deauthorize callback's edges", () => {
     const userId = freshId();
     const customerId = await connectedBy(userId);
     const [signature, payload] = (
-      await signedRequest({ algorithm: "HMAC-SHA256", issued_at: nowSeconds(), user_id: userId })
+      await signedRequest({
+        algorithm: "HMAC-SHA256",
+        issued_at: nextWholeSecond(),
+        user_id: userId,
+      })
     ).split(".");
     const padded = `${signature}${"=".repeat((4 - ((signature?.length ?? 0) % 4)) % 4)}.${payload}`;
 

@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 
 import type { Page } from "./html.ts";
-import { layout } from "./layout.ts";
+import { renderDocument } from "./layout.ts";
 import { notFound } from "./not-found.ts";
 import { page as deletionEn } from "./pages/deletion-en.ts";
 import { page as deletionEs } from "./pages/deletion-es.ts";
@@ -21,7 +21,7 @@ const dist = join(site, "dist");
 const pages: Page[] = [homeEs, homeEn, privacyEs, privacyEn, deletionEs, deletionEn];
 
 /** The file Workers static assets serves at `path` without a redirect: /privacidad is privacidad.html. */
-function fileOf(path: string) {
+function staticAssetFileForRoute(path: string) {
   return path === "/" ? "index.html" : `${path.slice(1)}.html`;
 }
 
@@ -36,7 +36,7 @@ const css = readFileSync(join(site, "src/styles/site.css"), "utf8");
 rmSync(dist, { recursive: true, force: true });
 cpSync(join(site, "public"), dist, { recursive: true });
 for (const page of pages) {
-  write(fileOf(ROUTES[page.route][page.lang]), layout(page, css));
+  write(staticAssetFileForRoute(ROUTES[page.route][page.lang]), renderDocument(page, css));
 }
 write("404.html", notFound);
 write("sitemap.xml", sitemap);

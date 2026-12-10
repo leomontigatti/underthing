@@ -19,9 +19,9 @@ import * as z from "zod";
 export type Route = { number: string } | { account: string };
 
 /** A rejected element before its key is computed. */
-type Unkeyed = Omit<RejectedElement, "key">;
+type UnkeyedRejection = Omit<RejectedElement, "key">;
 
-type Read = Exclude<ChannelEvent, RejectedElement> | Unkeyed;
+type Read = Exclude<ChannelEvent, RejectedElement> | UnkeyedRejection;
 
 /** A change's events, in Meta's order, and where they go; `route` is `null` when the change names neither id. */
 export interface ReadChange {
@@ -199,7 +199,7 @@ const metaQualityUpdate = z.looseObject({
 const numberFields = new Set(["messages", "smb_message_echoes", "history", "smb_app_state_sync"]);
 
 /** `element` as Meta sent it, with where `error` found its shape broke: keys and indexes, no values. */
-function rejected(field: string | null, element: unknown, issues: string[]): Unkeyed {
+function rejected(field: string | null, element: unknown, issues: string[]): UnkeyedRejection {
   return { kind: "rejected", field, element: JSON.stringify(element) ?? "null", issues };
 }
 
@@ -208,7 +208,7 @@ function issuesOf(error: z.ZodError) {
 }
 
 /** Reads `element` with `schema`, or rejects it. */
-function readElement<T>(
+function readOrRejectElement<T>(
   field: string,
   schema: z.ZodType<T>,
   element: unknown,
@@ -355,7 +355,7 @@ function missingBody(message: MessageBody): string | null {
 function readMessages(field: string, value: ChangeValue, out: Read[]) {
   const contactOf = contactsOf(field, value, out);
   for (const element of listAt(field, value, "messages", out)) {
-    const message = readElement(field, metaMessage, element, out);
+    const message = readOrRejectElement(field, metaMessage, element, out);
     if (!message) {
       continue;
     }
@@ -386,7 +386,7 @@ function readMessages(field: string, value: ChangeValue, out: Read[]) {
     });
   }
   for (const element of listAt(field, value, "statuses", out)) {
-    const status = readElement(field, metaStatus, element, out);
+    const status = readOrRejectElement(field, metaStatus, element, out);
     if (!status) {
       continue;
     }
@@ -414,7 +414,7 @@ function readMessages(field: string, value: ChangeValue, out: Read[]) {
 function readEchoes(field: string, value: ChangeValue, out: Read[]) {
   const contactOf = contactsOf(field, value, out);
   for (const element of listAt(field, value, "message_echoes", out)) {
-    const echo = readElement(field, metaEcho, element, out);
+    const echo = readOrRejectElement(field, metaEcho, element, out);
     if (!echo) {
       continue;
     }
@@ -471,7 +471,7 @@ function threadsOf(
       continue;
     }
     const historyMessages = messages.flatMap((messageElement): HistoryMessage[] => {
-      const message = readElement(field, metaHistoryMessage, messageElement, out);
+      const message = readOrRejectElement(field, metaHistoryMessage, messageElement, out);
       if (!message) {
         return [];
       }
@@ -514,7 +514,7 @@ function readHistory(field: string, value: ChangeValue, out: Read[]) {
       }
       continue;
     }
-    const chunk = readElement(field, metaHistoryChunk, element, out);
+    const chunk = readOrRejectElement(field, metaHistoryChunk, element, out);
     if (!chunk) {
       continue;
     }
@@ -537,7 +537,7 @@ function readHistory(field: string, value: ChangeValue, out: Read[]) {
     })),
   ];
   for (const { element, fromBusiness: echoed } of media) {
-    const media = readElement(field, metaEcho, element, out);
+    const media = readOrRejectElement(field, metaEcho, element, out);
     if (!media) {
       continue;
     }
@@ -569,7 +569,7 @@ function readHistory(field: string, value: ChangeValue, out: Read[]) {
 /** A `smb_app_state_sync` change: contacts added, edited or removed in the WhatsApp Business app. */
 function readStateSync(field: string, value: ChangeValue, out: Read[]) {
   for (const element of listAt(field, value, "state_sync", out)) {
-    const sync = readElement(field, metaStateSync, element, out);
+    const sync = readOrRejectElement(field, metaStateSync, element, out);
     if (!sync) {
       continue;
     }
@@ -642,7 +642,7 @@ function accountEventOf(update: z.infer<typeof metaAccountUpdate>): Read | null 
 function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
   switch (field) {
     case "message_template_status_update": {
-      const status = readElement(field, metaTemplateStatus, value, out);
+      const status = readOrRejectElement(field, metaTemplateStatus, value, out);
       if (status) {
         const reason = status.reason && status.reason !== "NONE" ? status.reason : null;
         out.push({
@@ -655,7 +655,7 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
       return;
     }
     case "template_category_update": {
-      const update = readElement(field, metaCategoryUpdate, value, out);
+      const update = readOrRejectElement(field, metaCategoryUpdate, value, out);
       // A move done names the new category; a warning, the category the template will move to.
       const category =
         update &&
@@ -675,7 +675,7 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
       return;
     }
     case "account_update": {
-      const update = readElement(field, metaAccountUpdate, value, out);
+      const update = readOrRejectElement(field, metaAccountUpdate, value, out);
       const event = update && accountEventOf(update);
       if (event) {
         out.push(event);
@@ -693,7 +693,7 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
       return;
     }
     case "phone_number_quality_update": {
-      const update = readElement(field, metaQualityUpdate, value, out);
+      const update = readOrRejectElement(field, metaQualityUpdate, value, out);
       // A throughput upgrade is not a messaging limit.
       const limit =
         update &&
