@@ -53,13 +53,16 @@ afterEach(() => {
 });
 
 /** Signs a fresh customer up with a new number, Meta answering every call. */
-async function connected(routes: Parameters<typeof fakeMeta>[0] = {}) {
+async function connected(
+  routes: Parameters<typeof fakeMeta>[0] = {},
+  mode: SignupFinish["mode"] = "cloudApi",
+) {
   const customer = freshCustomer();
   meta = fakeMeta({ ...signupRoutes(customer.accountId, customer.phoneNumberId), ...routes });
-  const result = await channel().finishSignup(
-    customer.customerId,
-    cloudApiFinish(customer.accountId, customer.phoneNumberId),
-  );
+  const result = await channel().finishSignup(customer.customerId, {
+    ...cloudApiFinish(customer.accountId, customer.phoneNumberId),
+    mode,
+  });
   if (!result.ok) {
     throw new Error(`signup refused: ${result.reason}`);
   }
@@ -598,8 +601,8 @@ describe("what the webhook changes in the connection", () => {
     ]);
   });
 
-  it("holds it while offboarded, and resumes it when the number reconnects", async () => {
-    const { customerId, accountId } = await connected();
+  it("holds a coexistence number while offboarded, and resumes it when it reconnects", async () => {
+    const { customerId, accountId } = await connected({}, "coexistence");
     const lifecycle = (event: string) =>
       postWebhook(webhookOf({ account: accountId, field: "account_update", value: { event } }));
 
@@ -627,5 +630,178 @@ describe("what the webhook changes in the connection", () => {
     );
 
     expect((await channel().connection(customerId))?.messagingLimit).toBe("TIER_1K");
+  });
+});
+
+describe("what the reviews found", () => {
+  it("keeps the PIN Meta registered when subscribing then fails, and registers again with it", async () => {
+    const customer = freshCustomer();
+    meta = fakeMeta({
+      ...signupRoutes(customer.accountId, customer.phoneNumberId),
+      [`POST /${customer.accountId}/subscribed_apps`]: () => metaError(100, "Try again"),
+    });
+    const finish = cloudApiFinish(customer.accountId, customer.phoneNumberId);
+    const failed = await channel().finishSignup(customer.customerId, finish);
+    const firstPin = (
+      meta.calls.find((call) => call.path.endsWith("/register"))?.body as { pin: string }
+    ).pin;
+    const again = metaNow(signupRoutes(customer.accountId, customer.phoneNumberId));
+
+    await channel().finishSignup(customer.customerId, finish);
+
+    expect(failed.ok).toBe(false);
+    expect(again.calls.find((call) => call.path.endsWith("/register"))?.body).toEqual({
+      messaging_product: "whatsapp",
+      pin: firstPin,
+    });
+  });
+
+  it("maps the earlier number again when a replacement signup fails", async () => {
+    const first = await connected();
+    const other = { phoneNumberId: freshId(), accountId: freshId() };
+    metaNow({
+      ...signupRoutes(other.accountId, other.phoneNumberId),
+      [`POST /${other.phoneNumberId}/register`]: () => metaError(133005, "PIN mismatch"),
+    });
+
+    await channel().finishSignup(
+      first.customerId,
+      cloudApiFinish(other.accountId, other.phoneNumberId),
+    );
+
+    const directory = directoryOf(env);
+    expect([
+      await directory.ownerOfNumber(first.phoneNumberId),
+      await directory.ownerOfNumber(other.phoneNumberId),
+    ]).toEqual([{ product: "fake", customerId: first.customerId }, null]);
+    expect((await channel().connection(first.customerId))?.phoneNumberId).toBe(first.phoneNumberId);
+  });
+
+  it("does not deliver a late refusal of a token a new signup replaced", async () => {
+    const { customerId, phoneNumberId, accountId } = await connected();
+    let tokens = 0;
+    metaNow({
+      ...signupRoutes(accountId, phoneNumberId),
+      "GET /oauth/access_token": () => json({ access_token: `EAAG-new-token-${(tokens += 1)}` }),
+      // While Meta answers the send, the customer signs up again; then Meta refuses the old token.
+      [`POST /${phoneNumberId}/messages`]: async () => {
+        await channel().finishSignup(customerId, cloudApiFinish(accountId, phoneNumberId));
+        return metaError(190, "Error validating access token");
+      },
+    });
+
+    const sent = await channel().sendText(customerId, { to: { phone: "+1" }, text: "x" });
+
+    expect(sent.ok).toBe(false);
+    expect(tokens).toBe(1);
+    expect((await channel().connection(customerId))?.state).toBe("connected");
+    const outbox = await runInDurableObject(
+      connectionOf(env, { product: "fake", customerId }),
+      (_, state) => state.storage.sql.exec("SELECT * FROM outbox").toArray(),
+    );
+    expect(outbox).toEqual([]);
+  });
+
+  it("ignores a lifecycle event of an account the connection no longer has", async () => {
+    const { customerId, accountId, phoneNumberId } = await connected();
+    const other = { phoneNumberId: freshId(), accountId: freshId() };
+    metaNow(signupRoutes(other.accountId, other.phoneNumberId));
+    await channel().finishSignup(customerId, cloudApiFinish(other.accountId, other.phoneNumberId));
+    // The old account is no longer in the directory: map it back to reach the customer.
+    await directoryOf(env).claim({
+      product: "fake",
+      customerId: `old-${customerId}`,
+      phoneNumberId,
+      businessAccountId: accountId,
+      metaUserId: null,
+    });
+
+    const stub = connectionOf(env, { product: "fake", customerId });
+    await stub.noteEvents({ product: "fake", customerId }, { account: accountId }, [
+      { kind: "partnerRemoved", reason: null, initiatedBy: null },
+    ]);
+
+    expect((await channel().connection(customerId))?.state).toBe("connected");
+  });
+
+  it("schedules the alarm by the outbox's first event, not one waiting behind it", async () => {
+    const { customerId } = await connected();
+    const stub = connectionOf(env, { product: "fake", customerId });
+    const later = Date.now() + 3_600_000;
+
+    const alarm = await runInDurableObject(stub, async (instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO outbox (event, created_at, attempts, next_at) VALUES ('{}', 0, 1, ?), ('{}', 0, 0, 0)",
+        later,
+      );
+      await state.storage.deleteAlarm();
+      await instance.alarm();
+      return state.storage.getAlarm();
+    });
+
+    expect(alarm).toBe(later);
+  });
+
+  it("asks for a sync again after a failure, and stops when Meta says it never will", async () => {
+    const customer = freshCustomer();
+    meta = fakeMeta({
+      ...signupRoutes(customer.accountId, customer.phoneNumberId),
+      [`POST /${customer.phoneNumberId}/smb_app_data`]: (call) =>
+        (call.body as { sync_type: string }).sync_type === "history"
+          ? metaError(2593108, "History sync window expired")
+          : json({}, 503),
+    });
+
+    await channel().finishSignup(customer.customerId, {
+      mode: "coexistence",
+      code: "the-code",
+      businessAccountId: customer.accountId,
+      phoneNumberId: customer.phoneNumberId,
+    });
+
+    const pending = await runInDurableObject(
+      connectionOf(env, { product: "fake", customerId: customer.customerId }),
+      (_, state) =>
+        state.storage.sql.exec("SELECT sync_type, attempts FROM pending_sync").toArray(),
+    );
+    expect(pending).toEqual([{ sync_type: "smb_app_state_sync", attempts: 1 }]);
+  });
+
+  it("refuses coexistence on an account with several numbers, none of them the app's", async () => {
+    const customer = freshCustomer();
+    meta = fakeMeta({
+      ...signupRoutes(customer.accountId, customer.phoneNumberId),
+      [`GET /${customer.accountId}/phone_numbers`]: () =>
+        json({
+          data: [
+            { id: freshId(), display_phone_number: "+1 555 0101" },
+            { id: freshId(), display_phone_number: "+1 555 0102" },
+          ],
+        }),
+    });
+
+    const result = await channel().finishSignup(customer.customerId, {
+      mode: "coexistence",
+      code: "the-code",
+      businessAccountId: customer.accountId,
+      phoneNumberId: null,
+    });
+
+    expect(result).toEqual({ ok: false, reason: "numberNotInAccount" });
+  });
+
+  it("follows a media redirect only to Meta's hosts, and names the number", async () => {
+    const { customerId, phoneNumberId } = await connected();
+    const media = metaNow({
+      "GET /779": () => json({ url: "https://lookaside.fbsbx.com/a", mime_type: "image/jpeg" }),
+      "GET https://lookaside.fbsbx.com/a": () =>
+        new Response(null, { status: 302, headers: { location: "https://evil.example/b" } }),
+    });
+
+    const error = await failure(channel().openMedia(customerId, "779", null));
+
+    expect(error).toMatch(/another host/);
+    expect(media.calls[0]?.query.get("phone_number_id")).toBe(phoneNumberId);
+    expect(media.paths()).toEqual(["GET /779", "GET https://lookaside.fbsbx.com/a"]);
   });
 });

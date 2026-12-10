@@ -21,6 +21,7 @@ import type { Customer } from "./directory.ts";
 import { graphApi, refusesToken } from "./graph-api.ts";
 import type { Answer, SyncType } from "./graph-api.ts";
 import { errorClass, log } from "./log.ts";
+import type { Route } from "./webhook-read.ts";
 import { deliver } from "./products.ts";
 
 // One customer's WhatsApp connection: one SQLite-backed object per product's
@@ -35,6 +36,12 @@ import { deliver } from "./products.ts";
 // no customer's failure or load reaches another's. Content never passes
 // through storage: only ids, sealed secrets, Meta's error words and the
 // content-free events above.
+
+/** A coexistence number's syncs, asked for at signup: its contacts, then its history. */
+const syncTypes = ["smb_app_state_sync", "history"] as const;
+
+/** Meta's codes for a sync it will not take whatever the retry: asked already, or past its window. */
+const finalSyncCodes = new Set([2593107, 2593108]);
 
 /** How long a coexistence number's contacts and history may be asked for after signup. */
 const syncWindowMs = 24 * 60 * 60_000;
@@ -237,69 +244,102 @@ export class WhatsappConnection extends DurableObject {
       return limit;
     }
     const metaUserId = await graphApi.tokenUser(appId, appSecret, token).catch(() => null);
+    if (metaUserId === null) {
+      // Meta's deauthorize callback will not find this connection: its removal arrives by webhook only.
+      log.warn("connection", "Meta did not say whose token the signup gave", { phoneNumberId });
+    }
     const entry = { ...customer, phoneNumberId, businessAccountId, metaUserId };
     const previous = this.#row();
     const claimed = await directory.claim(entry);
     if (!claimed.ok) {
       return claimed;
     }
-    const restore = () =>
-      previous
-        ? directory.claim({
-            ...customer,
-            phoneNumberId: previous.phone_number_id,
-            businessAccountId: previous.business_account_id,
-            metaUserId: previous.meta_user_id,
-          })
-        : directory.release(customer);
-    let pin: string | null = null;
-    let joined: Answer;
+    /** Maps the customer's earlier number again, or none; logged when another customer took it meanwhile. */
+    const restore = async () => {
+      try {
+        const restored = previous
+          ? await directory.claim({
+              ...customer,
+              phoneNumberId: previous.phone_number_id,
+              businessAccountId: previous.business_account_id,
+              metaUserId: previous.meta_user_id,
+            })
+          : (await directory.release(customer), { ok: true as const });
+        if (!restored.ok) {
+          log.error("connection", "the earlier number could not be mapped again", {
+            product: customer.product,
+            customerId: customer.customerId,
+            reason: restored.reason,
+          });
+        }
+      } catch {
+        log.error("connection", "the directory could not be restored", {
+          product: customer.product,
+          customerId: customer.customerId,
+        });
+      }
+    };
+    let sealedToken: string;
+    let connectedAt: number;
     try {
+      let joined: Answer;
       if (mode === "cloudApi") {
-        pin = await this.#pinFor(cipher, phoneNumberId);
+        const pin = await this.#pinFor(cipher, phoneNumberId);
+        // Kept before Meta sets it: a registration that works and a subscription that does not
+        // leave the number with this PIN, which registering it again needs.
+        this.#sql.exec(
+          "INSERT OR REPLACE INTO pin (phone_number_id, sealed) VALUES (?, ?)",
+          phoneNumberId,
+          await cipher.seal(pin, "pin"),
+        );
         const registered = await graphApi.register(token, phoneNumberId, pin);
         joined = registered.ok ? await graphApi.subscribeApp(token, businessAccountId) : registered;
       } else {
         // A coexistence number is registered already, by the WhatsApp Business app.
         joined = await graphApi.subscribeApp(token, businessAccountId);
       }
+      if (!joined.ok) {
+        await restore();
+        return joined;
+      }
+      sealedToken = await cipher.seal(token, "accessToken");
+      connectedAt = Date.now();
+      this.ctx.storage.transactionSync(() => {
+        this.#sql.exec("DELETE FROM connection");
+        this.#sql.exec("DELETE FROM pending_sync");
+        this.#sql.exec(
+          `INSERT INTO connection (id, mode, phone_number_id, business_account_id, display_number,
+             messaging_limit, state, failure_reason, connected_at, access_token, meta_user_id)
+           VALUES (1, ?, ?, ?, ?, ?, 'connected', NULL, ?, ?, ?)`,
+          mode,
+          phoneNumberId,
+          businessAccountId,
+          displayNumber,
+          limit.body,
+          connectedAt,
+          sealedToken,
+          metaUserId,
+        );
+        if (mode === "coexistence") {
+          // Kept with the connection, so a restart before Meta takes them still asks.
+          for (const syncType of syncTypes) {
+            this.#sql.exec(
+              "INSERT INTO pending_sync (sync_type, connected_at, attempts, next_at) VALUES (?, ?, 0, ?)",
+              syncType,
+              connectedAt,
+              connectedAt,
+            );
+          }
+        }
+      });
     } catch (error) {
       await restore();
       throw error;
     }
-    if (!joined.ok) {
-      await restore();
-      return joined;
-    }
-    const sealedToken = await cipher.seal(token, "accessToken");
-    const connectedAt = Date.now();
-    this.ctx.storage.transactionSync(() => {
-      this.#sql.exec("DELETE FROM connection");
-      this.#sql.exec("DELETE FROM pending_sync");
-      this.#sql.exec(
-        `INSERT INTO connection (id, mode, phone_number_id, business_account_id, display_number,
-           messaging_limit, state, failure_reason, connected_at, access_token, meta_user_id)
-         VALUES (1, ?, ?, ?, ?, ?, 'connected', NULL, ?, ?, ?)`,
-        mode,
-        phoneNumberId,
-        businessAccountId,
-        displayNumber,
-        limit.body,
-        connectedAt,
-        sealedToken,
-        metaUserId,
-      );
-    });
-    if (pin !== null) {
-      this.#sql.exec(
-        "INSERT OR REPLACE INTO pin (phone_number_id, sealed) VALUES (?, ?)",
-        phoneNumberId,
-        await cipher.seal(pin, "pin"),
-      );
-    }
     this.#opened = { sealed: sealedToken, token };
     if (mode === "coexistence") {
-      await this.#startSyncs(token, phoneNumberId, connectedAt);
+      await this.#retrySyncs();
+      await this.#scheduleAlarm();
     }
     const row = this.#row();
     if (!row) {
@@ -328,7 +368,8 @@ export class WhatsappConnection extends DurableObject {
     const number =
       finish.phoneNumberId !== null
         ? numbers.find((one) => one.phoneNumberId === finish.phoneNumberId)
-        : (numbers.find((one) => one.onBusinessApp === true) ?? numbers[0]);
+        : (numbers.find((one) => one.onBusinessApp === true) ??
+          (numbers.length === 1 ? numbers[0] : undefined));
     return number
       ? {
           ok: true,
@@ -353,44 +394,35 @@ export class WhatsappConnection extends DurableObject {
   }
 
   /**
-   * Asks Meta for a coexistence number's contacts, then its history, at once:
-   * Meta allows each once, in the 24 hours after signup. One Meta does not
-   * take is retried from the alarm until the window closes.
+   * Asks Meta for one of a coexistence number's syncs: `done` when Meta took
+   * it, `stop` when Meta says it never will (already asked, or out of its
+   * window), `retry` otherwise.
    */
-  async #startSyncs(token: string, phoneNumberId: string, connectedAt: number) {
-    for (const syncType of ["smb_app_state_sync", "history"] as const) {
-      if (!(await this.#trySync(token, phoneNumberId, syncType))) {
-        this.#sql.exec(
-          "INSERT OR REPLACE INTO pending_sync (sync_type, connected_at, attempts, next_at) VALUES (?, ?, 1, ?)",
-          syncType,
-          connectedAt,
-          Date.now() + backoffMs(0),
-        );
-      }
-    }
-    await this.#scheduleAlarm();
-  }
-
-  async #trySync(token: string, phoneNumberId: string, syncType: SyncType) {
+  async #trySync(
+    opened: { token: string; sealed: string },
+    phoneNumberId: string,
+    syncType: SyncType,
+  ): Promise<"done" | "stop" | "retry"> {
     try {
-      const answer = await this.#withToken(token, () =>
-        graphApi.requestSync(token, phoneNumberId, syncType),
+      const answer = await this.#withToken(opened, () =>
+        graphApi.requestSync(opened.token, phoneNumberId, syncType),
       );
-      if (!answer.ok) {
-        log.warn("connection", "Meta refused a coexistence sync", {
-          phoneNumberId,
-          syncType,
-          code: answer.metaError.code,
-        });
+      if (answer.ok) {
+        return "done";
       }
-      return answer.ok;
+      log.warn("connection", "Meta refused a coexistence sync", {
+        phoneNumberId,
+        syncType,
+        code: answer.metaError.code,
+      });
+      return finalSyncCodes.has(answer.metaError.code ?? -1) ? "stop" : "retry";
     } catch (error) {
       log.warn("connection", "a coexistence sync failed", {
         phoneNumberId,
         syncType,
         error: errorClass(error),
       });
-      return false;
+      return "retry";
     }
   }
 
@@ -415,16 +447,29 @@ export class WhatsappConnection extends DurableObject {
    * delivered: a removal fails it and drops its token, an offboarding holds it
    * until it reconnects, and a new limit is kept.
    */
-  noteEvents(customer: Customer, events: ChannelEvent[]): Promise<void> {
+  noteEvents(customer: Customer, route: Route, events: ChannelEvent[]): Promise<void> {
     this.#bind(customer);
     return this.#oneAtATime(async () => {
+      // Only for the connection the change was about: a signup may have replaced it meanwhile.
+      const row = this.#row();
+      const ours =
+        row !== null &&
+        ("number" in route
+          ? route.number === row.phone_number_id
+          : route.account === row.business_account_id);
+      if (!ours) {
+        return;
+      }
       for (const event of events) {
         switch (event.kind) {
           case "partnerRemoved":
             this.#fail(event.reason);
             break;
           case "accountOffboarded":
-            this.#sql.exec("UPDATE connection SET state = 'offboarded' WHERE state = 'connected'");
+            // Only a coexistence number leaves the platform this way.
+            this.#sql.exec(
+              "UPDATE connection SET state = 'offboarded' WHERE state = 'connected' AND mode = 'coexistence'",
+            );
             break;
           case "accountReconnected":
             this.#sql.exec(
@@ -475,7 +520,7 @@ export class WhatsappConnection extends DurableObject {
   /** The current token and the connection, or why the customer cannot send. */
   async #sending(
     customer: Customer,
-  ): Promise<{ token: string; row: ConnectionRow } | NotConnected> {
+  ): Promise<{ token: string; sealed: string; row: ConnectionRow } | NotConnected> {
     this.#bind(customer);
     const row = this.#row();
     if (!row) {
@@ -484,14 +529,17 @@ export class WhatsappConnection extends DurableObject {
     if (row.state !== "connected" || row.access_token === null) {
       return { ok: false, reason: "connectionFailed" };
     }
-    if (this.#opened?.sealed !== row.access_token) {
-      const cipher = await this.#cipher(customer);
-      this.#opened = {
-        sealed: row.access_token,
-        token: await cipher.open(row.access_token, "accessToken"),
-      };
+    const sealed = row.access_token;
+    if (this.#opened?.sealed === sealed) {
+      return { token: this.#opened.token, sealed, row };
     }
-    return { token: this.#opened.token, row };
+    const cipher = await this.#cipher(customer);
+    const token = await cipher.open(sealed, "accessToken");
+    // Kept only while still the connection's: a signup or a failure may have run meanwhile.
+    if (this.#row()?.access_token === sealed) {
+      this.#opened = { sealed, token };
+    }
+    return { token, sealed, row };
   }
 
   /**
@@ -500,18 +548,22 @@ export class WhatsappConnection extends DurableObject {
    * words and the product is told (`tokenRefused`). A refusal of an earlier
    * token, answered late, changes nothing.
    */
-  async #withToken<T extends { ok: boolean }>(token: string, work: () => Promise<T>): Promise<T> {
+  async #withToken<T extends { ok: boolean }>(
+    { sealed }: { sealed: string },
+    work: () => Promise<T>,
+  ): Promise<T> {
     const answer = await work();
     const refusal = answer as T & Partial<MetaRefusal>;
     if (!answer.ok && refusal.metaError && refusesToken(refusal.metaError)) {
-      await this.#tokenRefused(token, refusal.metaError);
+      await this.#tokenRefused(sealed, refusal.metaError);
     }
     return answer;
   }
 
-  async #tokenRefused(token: string, error: MetaError) {
+  /** Fails the connection when `sealed`, the token Meta refused, is still its token. */
+  async #tokenRefused(sealed: string, error: MetaError) {
     const row = this.#row();
-    if (!row || this.#opened?.token !== token || this.#opened.sealed !== row.access_token) {
+    if (!row || row.access_token !== sealed) {
       return;
     }
     this.#fail(error.message);
@@ -530,7 +582,9 @@ export class WhatsappConnection extends DurableObject {
       return sending;
     }
     const { token, row } = sending;
-    return this.#withToken(token, () => graphApi.sendTemplate(token, row.phone_number_id, message));
+    return this.#withToken(sending, () =>
+      graphApi.sendTemplate(token, row.phone_number_id, message),
+    );
   }
 
   async sendText(customer: Customer, message: { to: Recipient; text: string }) {
@@ -539,7 +593,7 @@ export class WhatsappConnection extends DurableObject {
       return sending;
     }
     const { token, row } = sending;
-    return this.#withToken(token, () =>
+    return this.#withToken(sending, () =>
       graphApi.sendText(token, row.phone_number_id, message.to, message.text),
     );
   }
@@ -550,7 +604,7 @@ export class WhatsappConnection extends DurableObject {
       return sending;
     }
     const { token, row } = sending;
-    const answer = await this.#withToken(token, () =>
+    const answer = await this.#withToken(sending, () =>
       graphApi.showTyping(token, row.phone_number_id, messageId),
     );
     return answer.ok ? ({ ok: true } as const) : answer;
@@ -562,7 +616,9 @@ export class WhatsappConnection extends DurableObject {
       return sending;
     }
     const { token } = sending;
-    const answer = await this.#withToken(token, () => graphApi.openMedia(token, mediaId, range));
+    const answer = await this.#withToken(sending, () =>
+      graphApi.openMedia(token, sending.row.phone_number_id, mediaId, range),
+    );
     return answer.ok ? { ok: true, ...answer.body } : answer;
   }
 
@@ -572,7 +628,7 @@ export class WhatsappConnection extends DurableObject {
       return sending;
     }
     const { token, row } = sending;
-    return this.#withToken(token, () =>
+    return this.#withToken(sending, () =>
       graphApi.createTemplate(token, row.business_account_id, draft),
     );
   }
@@ -583,7 +639,7 @@ export class WhatsappConnection extends DurableObject {
       return sending;
     }
     const { token } = sending;
-    return this.#withToken(token, () => graphApi.readTemplate(token, templateId));
+    return this.#withToken(sending, () => graphApi.readTemplate(token, templateId));
   }
 
   async templateNames(customer: Customer) {
@@ -592,7 +648,7 @@ export class WhatsappConnection extends DurableObject {
       return sending;
     }
     const { token, row } = sending;
-    return this.#withToken(token, () => graphApi.templateNames(token, row.business_account_id));
+    return this.#withToken(sending, () => graphApi.templateNames(token, row.business_account_id));
   }
 
   // ---- Retries from the alarm ----------------------------------------------
@@ -614,7 +670,10 @@ export class WhatsappConnection extends DurableObject {
       .exec<{
         next_at: number | null;
       }>(
-        "SELECT MIN(next_at) AS next_at FROM (SELECT next_at FROM outbox UNION ALL SELECT next_at FROM pending_sync)",
+        // The outbox delivers in order, so only its first row's time counts.
+        `SELECT MIN(next_at) AS next_at FROM (
+           SELECT next_at FROM (SELECT next_at FROM outbox ORDER BY id LIMIT 1)
+           UNION ALL SELECT next_at FROM pending_sync)`,
       )
       .toArray()[0]?.next_at;
     if (next === null || next === undefined) {
@@ -625,11 +684,17 @@ export class WhatsappConnection extends DurableObject {
   }
 
   override async alarm() {
-    await this.#oneAtATime(async () => {
-      await this.#deliverOutbox();
-      await this.#retrySyncs();
-    });
-    await this.#scheduleAlarm();
+    try {
+      await this.#oneAtATime(async () => {
+        await this.#deliverOutbox();
+        await this.#retrySyncs();
+      });
+    } catch (error) {
+      log.error("connection", "the alarm failed", { error: errorClass(error) });
+    } finally {
+      // Always set again, so a throw never leaves the outbox without its alarm.
+      await this.#scheduleAlarm();
+    }
   }
 
   /** Delivers the outbox in order; the first the product does not store waits, and the rest behind it. */
@@ -685,7 +750,9 @@ export class WhatsappConnection extends DurableObject {
         connected_at: number;
         attempts: number;
         next_at: number;
-      }>("SELECT sync_type, connected_at, attempts, next_at FROM pending_sync")
+      }>(
+        "SELECT sync_type, connected_at, attempts, next_at FROM pending_sync ORDER BY sync_type DESC",
+      )
       .toArray();
     const customer = this.#customer();
     for (const sync of pending) {
@@ -702,7 +769,8 @@ export class WhatsappConnection extends DurableObject {
         this.#sql.exec("DELETE FROM pending_sync WHERE sync_type = ?", sync.sync_type);
         continue;
       }
-      if (await this.#trySync(sending.token, sending.row.phone_number_id, sync.sync_type)) {
+      const outcome = await this.#trySync(sending, sending.row.phone_number_id, sync.sync_type);
+      if (outcome !== "retry") {
         this.#sql.exec("DELETE FROM pending_sync WHERE sync_type = ?", sync.sync_type);
       } else {
         this.#sql.exec(

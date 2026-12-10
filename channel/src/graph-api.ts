@@ -115,6 +115,8 @@ async function call(
     },
     ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
     signal: AbortSignal.timeout(callDeadlineMs),
+    // A redirect could carry the token off Meta's host.
+    redirect: "manual",
   });
   return answerOf(response);
 }
@@ -142,6 +144,29 @@ function mediaUrl(url: string) {
     throw new Error("The Graph API linked a media on another host");
   }
   return url;
+}
+
+/** How many redirects the media host may answer with, each to Meta's own host. */
+const mediaRedirects = 3;
+
+/** The media host's answer, following a redirect only to Meta's own hosts, so the token stays there. */
+async function fromMediaHost(url: string, token: string, range: string | null): Promise<Response> {
+  const deadline = AbortSignal.timeout(mediaDeadlineMs);
+  let next = url;
+  for (let hop = 0; hop <= mediaRedirects; hop++) {
+    const response = await fetch(mediaUrl(next), {
+      headers: { authorization: `Bearer ${token}`, ...(range && { range }) },
+      signal: deadline,
+      redirect: "manual",
+    });
+    const location = response.headers.get("location");
+    if (response.status < 300 || response.status >= 400 || !location) {
+      return response;
+    }
+    await response.body?.cancel();
+    next = new URL(location, next).toString();
+  }
+  throw new Error("Meta's media host redirected too many times");
 }
 
 /** A template's body with each variable's example, and its quick-reply buttons. */
@@ -288,10 +313,12 @@ export const graphApi = {
   /** Describes the media, then streams its bytes, all of them or `range`, from Meta's media host. */
   async openMedia(
     token: string,
+    phoneNumberId: string,
     mediaId: string,
     range: string | null,
   ): Promise<Answer<MediaStream>> {
-    const described = await call(id(mediaId), token);
+    // Meta checks the media belongs to the number.
+    const described = await call(id(mediaId), token, { query: { phone_number_id: phoneNumberId } });
     if (!described.ok) {
       return described;
     }
@@ -299,13 +326,15 @@ export const graphApi = {
     if (url === null || mimeType === null) {
       throw new Error("The Graph API described a media without its link and type");
     }
-    const response = await fetch(mediaUrl(url), {
-      headers: { authorization: `Bearer ${token}`, ...(range && { range }) },
-      signal: AbortSignal.timeout(mediaDeadlineMs),
-    });
+    const response = await fromMediaHost(url, token, range);
     if (!response.ok || !response.body) {
       await response.body?.cancel();
-      throw new Error(`Meta's media host answered ${response.status}`);
+      // The host's refusal, such as an expired link: not Meta's refusal of the token.
+      return {
+        ok: false,
+        reason: "metaRefused",
+        metaError: { code: null, message: `Meta's media host answered ${response.status}` },
+      };
     }
     return {
       ok: true,
@@ -366,6 +395,7 @@ export const graphApi = {
         await fetch(page, {
           headers: { authorization: `Bearer ${token}` },
           signal: AbortSignal.timeout(callDeadlineMs),
+          redirect: "manual",
         }),
       );
       if (!answer.ok) {
@@ -391,6 +421,7 @@ export const graphApi = {
     const answer = await answerOf(
       await fetch(`${graph}/oauth/access_token?${query}`, {
         signal: AbortSignal.timeout(callDeadlineMs),
+        redirect: "manual",
       }),
     );
     if (!answer.ok) {
