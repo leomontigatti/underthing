@@ -20,21 +20,26 @@ const storeNames: Record<SecretName, string> = {
   CHANNEL_ENCRYPTION_KEY: "underthing-channel-encryption-key",
 };
 
-async function stored(name: SecretName) {
-  const admin = adminSecretsStore(env[name]);
+function adminOf(name: SecretName) {
+  return adminSecretsStore(env[name]);
+}
+
+async function idOf(admin: ReturnType<typeof adminOf>, name: SecretName) {
   const found = (await admin.list()).find((secret) => secret.name === storeNames[name]);
-  return { admin, id: found?.metadata?.uuid };
+  return found?.metadata?.uuid;
 }
 
 /** Sets `name` to `value`, creating it in the local store when it is not there. */
 export async function setSecret(name: SecretName, value: string): Promise<void> {
-  const { admin, id } = await stored(name);
+  using admin = adminOf(name);
+  const id = await idOf(admin, name);
   await (id ? admin.update(value, id) : admin.create(value));
 }
 
 /** Deletes `name` from the local store, as an account that never created it. */
 export async function deleteSecret(name: SecretName): Promise<void> {
-  const { admin, id } = await stored(name);
+  using admin = adminOf(name);
+  const id = await idOf(admin, name);
   if (id) {
     await admin.delete(id);
   }

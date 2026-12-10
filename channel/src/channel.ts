@@ -65,7 +65,7 @@ export class WhatsappChannel
     if (!META_APP_ID || !WHATSAPP_SIGNUP_CONFIG_ID) {
       return null;
     }
-    // The secrets the signup's finish needs: one the store lacks is a setting underthing misses.
+    // The secrets the signup's finish needs: without one, no signup, as without the ids.
     try {
       await Promise.all([
         secretOf(this.env.META_APP_SECRET, "META_APP_SECRET"),

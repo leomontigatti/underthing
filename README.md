@@ -153,7 +153,8 @@ again through the channel before Meta's callback moves.
    channel yet.
 2. Create the channel's secrets in the account's Secrets Store (one store per
    account; `pnpm exec wrangler secrets-store store list --remote`, or
-   `store create` if there is none), each with the scope `workers`:
+   `pnpm exec wrangler secrets-store store create <name> --remote` if there
+   is none), each with the scope `workers`:
    `pnpm exec wrangler secrets-store secret create <store-id> --name <name>
    --scopes workers --remote`, which prompts for the value, so it stays out
    of the shell's history. The names are the `secret_name`s in
@@ -166,10 +167,11 @@ again through the channel before Meta's callback moves.
 3. Deploy the channel with its configuration in the same step, so no Worker
    runs without it: write `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID` to a
    file outside the repository and run
-   `pnpm exec wrangler deploy --secrets-file <file>` in `channel/`. The deploy
-   binds the store's secrets and `mirana`, and attaches `channel.underthing.dev` as its custom domain,
-   which creates its DNS record: read `~/.t3/projects/infra/README.md` and
-   `AGENTS.md` first. Delete the file afterwards.
+   `pnpm exec wrangler deploy --secrets-file <file>` in `channel/`. The
+   deploy binds the store's secrets and `mirana`, and attaches
+   `channel.underthing.dev` as its custom domain, which creates its DNS
+   record: read `~/.t3/projects/infra/README.md` and `AGENTS.md` first.
+   Delete the file afterwards.
 4. mirana adds its binding to `underthing-channel` and redeploys.
 5. In Meta's app dashboard:
    - WhatsApp → Configuration: callback URL

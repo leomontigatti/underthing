@@ -29,6 +29,10 @@ pnpm check   # generated runtime types up to date, then tsc
 pnpm types:generate   # after a wrangler.jsonc or wrangler change
 ```
 
+`pnpm dev` reads a local Secrets Store, empty at first: create each secret in
+it with the same `wrangler secrets-store secret create` command without
+`--remote`, or the webhook answers 500.
+
 ## Decisions
 
 - **One Durable Object per connection**, named by product and customer, beside
