@@ -12,7 +12,8 @@ Adapted from mirana's `docs/agents/dependency-updates.md`.
 - **Where:** T3 on the owner's laptop, project `underthing`, every Thursday
   at 09:00 local time (mirana's runs on Wednesday). It runs only while the
   laptop and T3 are up; a missed week is caught up by the next run, since
-  every run updates to the newest versions.
+  every run updates to the newest versions. Changing or pausing the
+  schedule needs the owner's go-ahead.
 - **What it does:** each run starts a new thread, and `t3.json`'s
   `defaultThreadEnvMode: worktree` gives it its own worktree and branch,
   installed by `t3.json`'s setup script. Its prompt:
