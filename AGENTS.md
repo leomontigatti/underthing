@@ -9,8 +9,9 @@ one package per folder, each deployed on its own:
 - `contract/`: the types of the WhatsApp channel's contract with each product
   that uses it, such as mirana. A change to it is a change to every product:
   within a version only add (README in the folder).
-- `channel/` (coming): the WhatsApp channel service itself. The
-  decisions behind them are mirana's ADR-0018 and ADR-0019
+- `channel/`: the WhatsApp channel service itself, the Worker
+  `underthing-channel`. The decisions behind it and the contract are mirana's
+  ADR-0018, ADR-0019 and ADR-0020
   (<https://github.com/leomontigatti/mirana/tree/main/docs/adr>).
 
 [README.md](README.md) has the layout, commands and deploy steps. Run each
@@ -28,6 +29,24 @@ anything personal the owner has not published.
   `site/`; look at it with `pnpm preview` (local only).
 - Facts shown on pages (legal name, CUIT, contact, last-updated date, page map)
   live in `site/src/site.ts`. Pages read them from there; do not retype them.
+
+## The channel (`channel/`)
+
+- Validate a change with `pnpm check && pnpm test` in `channel/` (Vitest in
+  workerd; Meta is faked at `fetch`, products by `test/fake-product.ts`).
+- Implement `contract/` exactly. If the channel needs a contract change, stop
+  and say so: within a version only additions (`contract/README.md`).
+- Never store or log a message's, history's, contact's or media's content, a
+  token, a PIN, or a product's refusal reason (it may quote content). Logs
+  carry ids, counts and codes; Meta's error text may be stored as a
+  connection's `failureReason`, never logged.
+- A token never leaves the connection's Durable Object: no result carries one,
+  and it goes to Meta's own hosts only.
+- A webhook call answers 200 only once every product stored its events; a
+  throw is a 500 that Meta repeats for 7 days, so a malformed element becomes a
+  `rejected` event, never a throw.
+- No deploy, secret, route or Meta app change without the owner's go-ahead in
+  the thread; the order is in README.md § The channel.
 
 ## Rules for every package
 
