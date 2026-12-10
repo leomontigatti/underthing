@@ -16,6 +16,13 @@ export interface MetaError {
 
 export type MetaRefusal = { ok: false; reason: "metaRefused"; metaError: MetaError };
 
+/**
+ * Meta's answer never came, or could not be read (a timeout, a malformed
+ * answer): the message may or may not have gone out. A product must not send
+ * it again as if refused. Since contract 1.1; a channel before it threw.
+ */
+export type OutcomeUnknown = { ok: false; reason: "outcomeUnknown" };
+
 /** The customer has no connection (`notConnected`), or it is `failed` or `offboarded` (`connectionFailed`; see `Connection.state`). */
 export type NotConnected = { ok: false; reason: "notConnected" | "connectionFailed" };
 
@@ -63,8 +70,12 @@ export type SignupResult =
   | MetaRefusal
   | {
       ok: false;
-      /** The account has no such number, or the number or account is another customer's. */
-      reason: "numberNotInAccount" | "numberTaken" | "accountTaken";
+      /**
+       * The account has no such number, or the number or account is another
+       * customer's; or (`invalidFinish`, since contract 1.1) the finish is
+       * malformed, such as an empty code or a non-numeric id.
+       */
+      reason: "numberNotInAccount" | "numberTaken" | "accountTaken" | "invalidFinish";
     };
 
 export interface TemplateMessage {
@@ -81,7 +92,8 @@ export interface TemplateMessage {
 export type SendResult =
   | { ok: true; messageId: string; recipient: WhatsappUser | null }
   | MetaRefusal
-  | NotConnected;
+  | NotConnected
+  | OutcomeUnknown;
 
 /** A template body to submit for review, with Meta's example for each of its variables. */
 export interface TemplateDraft {
