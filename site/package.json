@@ -2,13 +2,16 @@
   "name": "underthing-site",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "build": "node src/build.ts",
     "check": "tsc --noEmit",
     "check:todos": "node scripts/check-todos.mjs",
     "check:html": "html-validate \"dist/**/*.html\"",
     "preview": "node src/build.ts && wrangler dev",
-    "deploy": "node src/build.ts && node scripts/check-todos.mjs && wrangler deploy"
+    "deploy": "node src/build.ts && html-validate \"dist/**/*.html\" && node scripts/check-todos.mjs && wrangler deploy"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

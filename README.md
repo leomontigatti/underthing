@@ -45,7 +45,7 @@ app is offered to practices beyond the first one.
 ### Develop
 
 ```sh
-pnpm install        # at the root, once
+pnpm install        # at the root, once (Node 22.18 or later runs the build's TypeScript)
 cd site
 pnpm build          # static site in dist/
 pnpm check          # tsc (types)
@@ -65,7 +65,7 @@ Live at <https://underthing.dev>: Worker `underthing-site`, with
 deploy needs the owner's go-ahead in the thread.
 
 1. `pnpm exec wrangler login` (once per machine).
-2. `pnpm run deploy` in `site/`: builds, refuses to continue while a TODO marker is left,
+2. `pnpm run deploy` in `site/`: builds, validates the HTML, refuses to continue while a TODO marker is left,
    then `wrangler deploy`.
 3. Check the pages load over HTTPS.
 
