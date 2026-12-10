@@ -44,7 +44,8 @@ pnpm check   # tsc
     `connectionFailed` on a send; `numberNotInAccount`, `numberTaken` and
     `accountTaken` on a signup): test `reason === "metaRefused"` instead,
     since `outcomeUnknown` and `invalidFinish` carry none. Both releases are
-    `contractVersion` 1, so the channel starts returning them only once every
-    product it binds runs 1.1;
+    `contractVersion` 1, so the channel cannot tell which a product runs:
+    deploying a channel that returns them has, as its precondition, every
+    product it binds already running 1.1;
   - documented: `restricted.until`'s unit, an edit's `type`, the rejected element's `key`, and the product's entrypoint name.
 - **1.0**: the first contract.

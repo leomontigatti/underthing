@@ -116,9 +116,10 @@ export interface MessageStatus {
  * the newest it applied for that thing. Meta's time is whole seconds, so two
  * events can tie: a tie is applied, in the order the events arrive (one
  * `account_update` gives its `restricted` or `unrestricted` and its
- * `otherRestrictions` the same `at`). A new connection starts afresh: an
- * account event whose `at` is before the connection's `connectedAt` is about
- * an earlier connection, and is dropped. From 1.1 the channel sets `at` on
+ * `otherRestrictions` the same `at`). An event about an earlier connection
+ * never reaches the product: from 1.1 the channel drops an account event
+ * whose `at` falls in a second before the one in which the current
+ * connection's signup began. From 1.1 the channel sets `at` on
  * every one of these events, outside a webhook call too (a `partnerRemoved`
  * from Meta's deauthorize callback carries the callback's time). Without `at`
  * (a channel before 1.1) a product applies events in the order they arrive.
