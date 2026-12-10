@@ -1,0 +1,25 @@
+import type { WhatsappDirectory } from "./directory.ts";
+
+// The Worker's bindings (`wrangler.jsonc`). Each product's binding is
+// `PRODUCT_<NAME>`, read by name in `products.ts`.
+declare global {
+  namespace Cloudflare {
+    interface GlobalProps {
+      mainModule: typeof import("./index.ts");
+      durableNamespaces: "WhatsappDirectory";
+    }
+    interface Env {
+      DIRECTORY: DurableObjectNamespace<WhatsappDirectory>;
+      META_APP_ID?: string;
+      /** A secret: signs Meta's calls and exchanges signup codes. */
+      META_APP_SECRET?: string;
+      /** A secret: answers the webhook's handshake. */
+      WHATSAPP_VERIFY_TOKEN?: string;
+      WHATSAPP_SIGNUP_CONFIG_ID?: string;
+      /** A secret: 32 bytes in base64, each connection's key is derived from. */
+      CHANNEL_ENCRYPTION_KEY?: string;
+    }
+  }
+}
+
+export type Env = Cloudflare.Env;
