@@ -24,13 +24,11 @@ describe("test-protection gate", () => {
     ).toEqual([]);
   });
 
-  test("reports a deleted test file, unit, Workers or e2e, and not a deleted helper", () => {
+  test("reports a deleted test file, the channel's or a script's, and not a deleted helper", () => {
     const problems = testEditProblems(
       [
         "channel/test/outbox.test.ts",
         "scripts/check-labels.test.ts",
-        "tests/e2e/smoke.spec.ts",
-        "tests/e2e/auth.setup.ts",
         "channel/test/fake-meta.ts",
         "channel/src/booking.ts",
       ].map((path) => ({ before: file(path, twoCases) })),
@@ -38,8 +36,6 @@ describe("test-protection gate", () => {
     expect(problems).toEqual([
       "channel/test/outbox.test.ts: on origin/main, deleted here.",
       "scripts/check-labels.test.ts: on origin/main, deleted here.",
-      "tests/e2e/smoke.spec.ts: on origin/main, deleted here.",
-      "tests/e2e/auth.setup.ts: on origin/main, deleted here.",
     ]);
   });
 
@@ -56,12 +52,6 @@ describe("test-protection gate", () => {
     expect(
       testEditProblems([{ before, after: file("channel/test/new.test.ts", twoCases) }]),
     ).toEqual([]);
-    const setup = file("tests/e2e/auth.setup.ts", twoCases);
-    expect(
-      testEditProblems([{ before: setup, after: file("tests/e2e/login.setup.ts", twoCases) }]),
-    ).toEqual([
-      "tests/e2e/auth.setup.ts: moved to tests/e2e/login.setup.ts, which is not a test file, so its tests no longer run.",
-    ]);
     expect(
       testEditProblems([
         { before, after: file("channel/test/new.test.ts", 'it("one", () => {});') },
@@ -76,8 +66,27 @@ describe("test-protection gate", () => {
     ]);
   });
 
+  test("reports a skip, only, todo or expected failure the branch adds as a test's option", () => {
+    const path = "channel/test/booking.test.ts";
+    for (const weakener of ["skip", "only", "todo", "fails"]) {
+      const after = twoCases.replace(
+        'it("refuses',
+        `it("refuses", { ${weakener}: true }, () => {}); it("x`,
+      );
+      expect(
+        testEditProblems([{ before: file(path, twoCases), after: file(path, after) }]),
+      ).toEqual([
+        `channel/test/booking.test.ts: adds \`.${weakener}\` (0 on origin/main, 1 here).`,
+      ]);
+    }
+    const off = twoCases.replace('it("refuses', 'it("refuses", { skip: false }, () => {}); it("x');
+    expect(testEditProblems([{ before: file(path, twoCases), after: file(path, off) }])).toEqual(
+      [],
+    );
+  });
+
   test("reports each skip, only, todo, expected failure or run condition the branch adds", () => {
-    const path = "tests/e2e/booking.spec.ts";
+    const path = "channel/test/booking.test.ts";
     const declarations: [string, string][] = [
       ["skip", 'it.skip("a", () => {});'],
       ["only", 'describe.only("a", () => {});'],
@@ -94,7 +103,7 @@ describe("test-protection gate", () => {
         { after: file("channel/test/new.test.ts", declaration) },
       ]);
       expect(problems).toEqual([
-        `tests/e2e/booking.spec.ts: adds \`.${weakener}\` (0 on origin/main, 1 here).`,
+        `channel/test/booking.test.ts: adds \`.${weakener}\` (0 on origin/main, 1 here).`,
         `channel/test/new.test.ts: adds \`.${weakener}\` (0 on origin/main, 1 here).`,
       ]);
     }

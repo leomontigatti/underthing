@@ -34,4 +34,13 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+      # The review paths as `main` has them, so a PR cannot lower its own tier.
+      # Only the PR that adds the file, when `main` has none yet, keeps its own.
+      - name: the review paths from main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if git cat-file -e origin/main:docs/agents/review.md 2>/dev/null; then
+            git show origin/main:docs/agents/review.md > docs/agents/review.md
+          fi
       - uses: leomontigatti/agent-workflow/actions/review-record@c02d32fa6760317415a810df2a10b5ae26b672ee # v2.4.0

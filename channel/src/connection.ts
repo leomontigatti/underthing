@@ -805,21 +805,20 @@ export class WhatsappConnection extends DurableObject {
   }
 }
 
-/** The events that change the connection itself, noted before they are delivered (`noteEvents`). */
-export type ConnectionEvent = Extract<
-  ChannelEvent,
-  { kind: "partnerRemoved" | "accountOffboarded" | "accountReconnected" | "messagingLimit" }
->;
-
-const connectionKinds = new Set<string>([
+/** The kinds of event that change the connection itself, noted before they are delivered (`noteEvents`). */
+const connectionKinds = [
   "partnerRemoved",
   "accountOffboarded",
   "accountReconnected",
   "messagingLimit",
-] satisfies ConnectionEvent["kind"][]);
+] as const;
+
+export type ConnectionEvent = Extract<ChannelEvent, { kind: (typeof connectionKinds)[number] }>;
+
+const isConnectionKind = new Set<string>(connectionKinds);
 
 export function isConnectionEvent(event: ChannelEvent): event is ConnectionEvent {
-  return connectionKinds.has(event.kind);
+  return isConnectionKind.has(event.kind);
 }
 
 /** The customer's connection object. */

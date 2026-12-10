@@ -147,6 +147,7 @@ export default defineConfig({
       "quality/no-unknown-returns": "error",
       "quality/no-widen-then-assert": "error",
       "quality/no-chained-type-assertions": "error",
+      "quality/no-object-parameters": "error",
       "quality/no-reduce-accumulator-copy": "error",
       "quality/no-reflect-apply": "error",
       "quality/no-reflect-get": "error",
@@ -267,6 +268,6 @@ export default defineConfig({
   },
 
   staged: {
-    "*": "vp check --fix",
+    "*": "vp check --fix --no-error-on-unmatched-pattern",
   },
 });

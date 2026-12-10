@@ -27,7 +27,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      # The gate as `main` has it, so a PR cannot weaken the gate that judges it.
+      # Only the PR that adds the script, when `main` has none yet, runs its own.
+      - name: the gate from main
+        run: |
+          set -euo pipefail
+          if git cat-file -e origin/main:scripts/check-test-edits.ts 2>/dev/null; then
+            git show origin/main:scripts/check-test-edits.ts > "$RUNNER_TEMP/check-test-edits.ts"
+          else
+            cp scripts/check-test-edits.ts "$RUNNER_TEMP/check-test-edits.ts"
+          fi
       - name: check:test-edits (no test on main deleted or weakened)
         env:
           ALLOW_TEST_EDITS: ${{ contains(github.event.pull_request.labels.*.name, 'allow-test-edits') }}
-        run: node scripts/check-test-edits.ts
+        run: node "$RUNNER_TEMP/check-test-edits.ts"

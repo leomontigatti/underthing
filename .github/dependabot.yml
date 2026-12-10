@@ -1,7 +1,6 @@
 # Dependabot bumps only the GitHub Actions pins. The npm packages and the tools
-# pinned by hand (gitleaks, actionlint, zizmor, Node, pnpm) are moved by hand
-# until the weekly dependency update exists, since a bump often needs an edit
-# beside it.
+# pinned by hand (gitleaks, actionlint, zizmor, Node, pnpm) move by
+# docs/dependency-updates.md, since a bump often needs an edit beside it.
 version: 2
 updates:
   - package-ecosystem: github-actions

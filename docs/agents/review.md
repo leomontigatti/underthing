@@ -17,7 +17,6 @@ full contract: ^contract/src/
 full deploy config: (^|/)wrangler\.jsonc$
 full legal identity: ^site/src/site\.ts$
 full privacy policy: ^site/src/pages/privacy-(es|en)\.ts$
-quiet: ^\.githooks/
 quiet: ^\.github/(dependabot\.yml|pull_request_template\.md)$
 quiet: ^t3\.json$
 quiet: ^assets/

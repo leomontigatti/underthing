@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 // Two rules. The subject must be a conventional commit, because the history
 // obeys that grammar and a title that breaks it reads as a bare sentence in
 // `git log`. The subject must also be English: engineering prose is English
-// (see the coding standards), and a title is in no file any other check scans.
+// (AGENTS.md), and a title is in no file any other check scans.
 
 /**
  * The types the repo's history is expected to use. `style` is deliberately

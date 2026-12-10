@@ -12,18 +12,12 @@ import { fileURLToPath } from "node:url";
 // whether it runs. Renames are followed, so a moved file is judged against its old
 // path. What a test asserts is not read: a weakened assertion passes, which is accepted.
 //
-// The override is the `allow-test-edits` label on the PR, which only Leo adds; the
-// workflow passes it as `ALLOW_TEST_EDITS` (AGENTS.md § Checks). Node's builtins only, so CI runs it with no install.
+// The override is the `allow-test-edits` label on the PR, which only the owner adds; the
+// workflow passes it as `ALLOW_TEST_EDITS` (README.md § Checks). Node's builtins only, so CI runs it with no install.
 
-// The test files: the channel's (Vitest in workerd), the scripts' (Vitest
-// through Vite+), and a browser suite's, should one come. Test-support helpers
-// declare no test cases and are left out.
-const testFilePatterns = [
-  /^channel\/test\/.*\.test\.ts$/,
-  /^scripts\/.*\.test\.ts$/,
-  /^tests\/e2e\/.*\.spec\.ts$/,
-  /^tests\/e2e\/.*auth\.setup\.ts$/,
-];
+// The test files: the channel's (Vitest in workerd) and the scripts' (Vitest
+// through Vite+). Test-support helpers declare no test cases and are left out.
+const testFilePatterns = [/^channel\/test\/.*\.test\.ts$/, /^scripts\/.*\.test\.ts$/];
 
 export const isTestFile = (file: string) => testFilePatterns.some((pattern) => pattern.test(file));
 
@@ -278,6 +272,34 @@ function declarationAt(tokens: Token[], start: number, names: Set<string>): stri
   return texts[at] === "(" ? members : undefined;
 }
 
+/** Vitest's options that weaken a test as its modifiers do: `it("a", { skip: true }, fn)`. */
+const optionWeakeners = new Set(["only", "skip", "todo", "fails"]);
+
+function weakensAsValue(token: Token | undefined): boolean {
+  if (!token || token.kind === "value") return false;
+  return token.kind === "punct"
+    ? token.text === "!" || token.text === "("
+    : !inertNames.has(token.text);
+}
+
+// Names that leave a test running as an option's value: `{ skip: false }`.
+const inertNames = new Set(["false", "null", "undefined"]);
+
+// Whether the token at `index` names a weakening option: `skip:` in an object
+// whose value is `true` or an expression (`{ skip: !process.env.CI }` starts with
+// a punctuator, `{ skip: ci }` with a name). A number or a string is test data,
+// such as `{ skip: 0 }` in a count, and is not read as an option.
+function isOptionWeakenerAt(tokens: Token[], index: number): boolean {
+  const token = tokens[index];
+  return (
+    token?.kind === "name" &&
+    optionWeakeners.has(token.text) &&
+    tokens[index - 1]?.text !== "." &&
+    tokens[index + 1]?.text === ":" &&
+    weakensAsValue(tokens[index + 2])
+  );
+}
+
 /** The test cases a file declares, nested ones included, and its weakeners. */
 export function countTests(source: string): TestCount {
   const tokens = new Lexer(source).run();
@@ -287,6 +309,9 @@ export function countTests(source: string): TestCount {
     weakeners: Object.fromEntries(weakeners.map((weakener) => [weakener, 0])),
   };
   tokens.forEach((token, start) => {
+    if (isOptionWeakenerAt(tokens, start)) {
+      count.weakeners[token.text] = (count.weakeners[token.text] ?? 0) + 1;
+    }
     const members = declarationAt(tokens, start, names);
     if (!members) return;
     if (names.has(token.text) && !members.includes("describe")) count.cases += 1;
@@ -401,7 +426,7 @@ function main(): void {
   console.error(
     [
       ...report,
-      "Restore them. When the change is meant, ask Leo to add the `allow-test-edits` label to the PR: an agent never adds it (docs/agents/coding-standards.md § Tests on main).",
+      "Restore them. When the change is meant, ask the owner to add the `allow-test-edits` label to the PR: an agent never adds it (README.md § Checks).",
     ].join("\n"),
   );
   process.exitCode = 1;
