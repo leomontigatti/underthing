@@ -12,7 +12,7 @@ standards, spec, and correctness from both model families. A diff made only of
 `.claude/`, `.codex/`) needs only the readback.
 
 ```review-paths
-full tokens and secrets: ^channel/src/(secrets|cipher|connection|graph-api|deauthorize)\.ts$
+full tokens and secrets: ^channel/src/(secrets|cipher|connection|graph-api|deauthorize|webhook|env)\.ts$
 full contract: ^contract/src/
 full deploy config: (^|/)wrangler\.jsonc$
 full legal identity: ^site/src/site\.ts$

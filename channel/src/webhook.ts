@@ -6,7 +6,7 @@ import { directoryOf } from "./directory.ts";
 import type { Customer } from "./directory.ts";
 import { log } from "./log.ts";
 import { deliver } from "./products.ts";
-import { isSignedByMeta, sameSecret } from "./secrets.ts";
+import { isSignedByMeta, sameSecret, secretOf } from "./secrets.ts";
 import { readWebhook } from "./webhook-read.ts";
 import type { ReadChange, Route } from "./webhook-read.ts";
 
@@ -86,20 +86,18 @@ async function eventsByCustomer(env: Cloudflare.Env, changes: ReadChange[]) {
 /** Serves `/whatsapp/webhook`. */
 export async function handleWebhook(request: Request, env: Cloudflare.Env): Promise<Response> {
   if (request.method === "GET") {
-    return env.WHATSAPP_VERIFY_TOKEN
-      ? answerHandshake(new URL(request.url), env.WHATSAPP_VERIFY_TOKEN)
-      : new Response(null, { status: 404 });
+    return answerHandshake(
+      new URL(request.url),
+      await secretOf(env.WHATSAPP_VERIFY_TOKEN, "WHATSAPP_VERIFY_TOKEN"),
+    );
   }
   if (request.method !== "POST") {
     return new Response(null, { status: 405 });
   }
-  if (!env.META_APP_SECRET) {
-    return new Response(null, { status: 404 });
-  }
+  // Read before the body: a secret the store lacks throws, a 500 Meta repeats until it is set.
+  const appSecret = await secretOf(env.META_APP_SECRET, "META_APP_SECRET");
   const body = new Uint8Array(await request.arrayBuffer());
-  if (
-    !(await isSignedByMeta(body, request.headers.get("x-hub-signature-256"), env.META_APP_SECRET))
-  ) {
+  if (!(await isSignedByMeta(body, request.headers.get("x-hub-signature-256"), appSecret))) {
     return new Response(null, { status: 401 });
   }
   const changes = await readWebhook(new TextDecoder().decode(body));

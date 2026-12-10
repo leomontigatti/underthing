@@ -23,6 +23,7 @@ import type { Answer, SyncType } from "./graph-api.ts";
 import { errorClass, log } from "./log.ts";
 import type { Route } from "./webhook-read.ts";
 import { deliver } from "./products.ts";
+import { secretOf } from "./secrets.ts";
 
 // One customer's WhatsApp connection: one SQLite-backed object per product's
 // customer, named by both. It holds the connection's sealed token and PIN, its
@@ -170,8 +171,11 @@ export class WhatsappConnection extends DurableObject {
     return this.#sql.exec<ConnectionRow>("SELECT * FROM connection").toArray()[0] ?? null;
   }
 
-  #cipher(customer: Customer): Promise<Cipher> {
-    return cipherFor(this.env.CHANNEL_ENCRYPTION_KEY, customer);
+  async #cipher(customer: Customer): Promise<Cipher> {
+    return cipherFor(
+      await secretOf(this.env.CHANNEL_ENCRYPTION_KEY, "CHANNEL_ENCRYPTION_KEY"),
+      customer,
+    );
   }
 
   /** Runs `change` after the connection's earlier changes, so a signup and a disconnect never interleave. */
@@ -214,10 +218,11 @@ export class WhatsappConnection extends DurableObject {
   }
 
   async #finishSignup(customer: Customer, finish: SignupFinish): Promise<SignupResult> {
-    const { META_APP_ID: appId, META_APP_SECRET: appSecret } = this.env;
-    if (!appId || !appSecret) {
+    const appId = this.env.META_APP_ID;
+    if (!appId) {
       throw new Error("The signup settings are incomplete: check signupLaunch() first");
     }
+    const appSecret = await secretOf(this.env.META_APP_SECRET, "META_APP_SECRET");
     const cipher = await this.#cipher(customer);
     const directory = directoryOf(this.env);
     const { businessAccountId, mode } = finish;

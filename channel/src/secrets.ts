@@ -1,8 +1,21 @@
 import { z } from "zod";
 
-// Comparing and checking what Meta signs with the app secret.
+// Reading the Worker's secrets, and comparing and checking what Meta signs
+// with the app secret.
 
 const encoder = new TextEncoder();
+
+/**
+ * A secret's value from the Secrets Store. Throws when the store lacks it or
+ * it is empty, so the call it serves fails rather than comparing against "".
+ */
+export async function secretOf(secret: SecretsStoreSecret, name: string): Promise<string> {
+  const value = await secret.get();
+  if (value.length === 0) {
+    throw new Error(`The secret ${name} is empty`);
+  }
+  return value;
+}
 
 /** Whether `given` is `expected`, compared in constant time. */
 export async function sameSecret(given: string, expected: string): Promise<boolean> {

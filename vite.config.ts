@@ -133,7 +133,12 @@ const fetchProperties = ["globalThis", "self"].map((object) => ({
   message: fetchBan,
 }));
 
-const generated = ["pnpm-lock.yaml", "**/dist/**", "**/.wrangler/**"];
+const generated = [
+  "pnpm-lock.yaml",
+  "**/dist/**",
+  "**/.wrangler/**",
+  "channel/worker-configuration.d.ts",
+];
 
 export default defineConfig({
   lint: {
