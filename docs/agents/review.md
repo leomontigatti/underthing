@@ -17,10 +17,19 @@ full contract: ^contract/src/
 full deploy config: (^|/)wrangler\.jsonc$
 full legal identity: ^site/src/site\.ts$
 full privacy policy: ^site/src/pages/privacy-(es|en)\.ts$
+full checks: ^\.github/workflows/
+full checks: ^\.githooks/
+full checks: ^scripts/check-
+full checks: ^docs/agents/review\.md$
+full test discovery: (^|/)vite(st)?\.config\.ts$
 quiet: ^\.github/(dependabot\.yml|pull_request_template\.md)$
 quiet: ^t3\.json$
 quiet: ^assets/
 ```
+
+A `pull_request` workflow runs from the PR's own commit, so a PR can change the
+gate that judges it: the gates read their scripts and these paths from `main`,
+and a change to the checks or to which tests run takes the full tier.
 
 ## Always ask
 

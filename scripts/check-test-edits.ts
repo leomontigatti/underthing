@@ -285,19 +285,21 @@ function weakensAsValue(token: Token | undefined): boolean {
 // Names that leave a test running as an option's value: `{ skip: false }`.
 const inertNames = new Set(["false", "null", "undefined"]);
 
-// Whether the token at `index` names a weakening option: `skip:` in an object
-// whose value is `true` or an expression (`{ skip: !process.env.CI }` starts with
-// a punctuator, `{ skip: ci }` with a name). A number or a string is test data,
-// such as `{ skip: 0 }` in a count, and is not read as an option.
+// Whether the token at `index` names a weakening option: a key right after `{`
+// or `,`, either shorthand (`{ skip }`) or with a value that is `true` or an
+// expression (`{ skip: !process.env.CI }` starts with a punctuator, `{ skip: ci }`
+// with a name). A number or a string is read as test data, such as `{ skip: 0 }`
+// in a count. A heuristic: it misses a quoted key, a truthy number and options
+// passed as a variable, and counts a matching key in a test's own data, which the
+// owner's label settles.
 function isOptionWeakenerAt(tokens: Token[], index: number): boolean {
   const token = tokens[index];
-  return (
-    token?.kind === "name" &&
-    optionWeakeners.has(token.text) &&
-    tokens[index - 1]?.text !== "." &&
-    tokens[index + 1]?.text === ":" &&
-    weakensAsValue(tokens[index + 2])
-  );
+  const previous = tokens[index - 1]?.text;
+  const next = tokens[index + 1]?.text;
+  if (token?.kind !== "name" || !optionWeakeners.has(token.text)) return false;
+  if (previous !== "{" && previous !== ",") return false;
+  if (next === "," || next === "}") return true;
+  return next === ":" && weakensAsValue(tokens[index + 2]);
 }
 
 /** The test cases a file declares, nested ones included, and its weakeners. */
