@@ -20,11 +20,15 @@
       { "name": "CONNECTIONS", "class_name": "WhatsappConnection" },
     ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WhatsappDirectory", "WhatsappConnection"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["WhatsappDirectory", "WhatsappConnection"] },
+  ],
   // Each product's Worker, which the channel delivers events to: the binding is
   // `PRODUCT_` and the product's name (its `props.product`) in uppercase. A new
   // product is a new binding here and a redeploy.
-  "services": [{ "binding": "PRODUCT_MIRANA", "service": "mirana", "entrypoint": "ChannelProduct" }],
+  "services": [
+    { "binding": "PRODUCT_MIRANA", "service": "mirana", "entrypoint": "ChannelProduct" },
+  ],
   // Secrets, never here (`wrangler secret put`):
   // META_APP_SECRET: signs Meta's webhook calls and deauthorize requests, and
   //   exchanges a signup's code. Without it the webhook answers 404.

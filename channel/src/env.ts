@@ -1,5 +1,6 @@
 import type { WhatsappConnection } from "./connection.ts";
 import type { WhatsappDirectory } from "./directory.ts";
+import type { ProductBinding } from "./products.ts";
 
 // The Worker's bindings (`wrangler.jsonc`). Each product's binding is
 // `PRODUCT_<NAME>`, read by name in `products.ts`.
@@ -20,6 +21,8 @@ declare global {
       WHATSAPP_SIGNUP_CONFIG_ID?: string;
       /** A secret: 32 bytes in base64, each connection's key is derived from. */
       CHANNEL_ENCRYPTION_KEY?: string;
+      /** Each product the channel serves (`products.ts`). */
+      [product: `PRODUCT_${string}`]: ProductBinding | undefined;
     }
   }
 }

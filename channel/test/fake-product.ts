@@ -8,9 +8,16 @@ import type { ChannelProduct, Delivery, DeliveryResult } from "@underthing/contr
 
 type Answer = DeliveryResult | "throw";
 
-export const fakeProduct = {
-  deliveries: [] as Delivery[],
+interface FakeProductState {
+  /** What it was handed, in order. */
+  deliveries: Delivery[];
   /** What the next deliveries answer, by customer; `{ ok: true }` for any other. */
+  answers: Map<string, Answer>;
+  reset(): void;
+}
+
+export const fakeProduct: FakeProductState = {
+  deliveries: [],
   answers: new Map<string, Answer>(),
   reset() {
     this.deliveries = [];

@@ -9,7 +9,7 @@ import { log } from "./log.ts";
 // takes each customer's events (mirana's ADR-0019 § Synchronous delivery).
 
 /** A product's binding: an RPC stub of its entrypoint. */
-type ProductBinding = Service<ChannelProduct & Rpc.WorkerEntrypointBranded>;
+export type ProductBinding = Service<ChannelProduct & Rpc.WorkerEntrypointBranded>;
 
 /** What a product's name may be: it is part of a binding's name. */
 const productName = /^[a-z][a-z0-9_]*$/;
@@ -19,10 +19,7 @@ export function productBinding(env: Cloudflare.Env, product: string): ProductBin
   if (!productName.test(product)) {
     return null;
   }
-  const binding: unknown = (env as unknown as Record<string, unknown>)[
-    `PRODUCT_${product.toUpperCase()}`
-  ];
-  return binding ? (binding as ProductBinding) : null;
+  return env[`PRODUCT_${product.toUpperCase()}`] ?? null;
 }
 
 /**

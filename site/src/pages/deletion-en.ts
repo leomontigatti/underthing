@@ -7,8 +7,7 @@ export const page: Page = {
   lang: "en",
   route: "deletion",
   title: "Data deletion",
-  description:
-    "How to ask for your data to be deleted from underthing's app.",
+  description: "How to ask for your data to be deleted from underthing's app.",
   body: html`
   <h1>How to ask for your data to be deleted</h1>
   <p class="muted">Last updated: <time datetime="${LAST_UPDATED.iso}">${LAST_UPDATED.en}</time></p>

@@ -19,7 +19,7 @@ export async function handleDeauthorize(request: Request, env: Cloudflare.Env): 
   if (!env.META_APP_SECRET) {
     return new Response(null, { status: 404 });
   }
-  let signedRequest: string | null = null;
+  let signedRequest: string | null;
   try {
     const form = await request.formData();
     const value = form.get("signed_request");

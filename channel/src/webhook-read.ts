@@ -47,6 +47,8 @@ const metaWebhook = z.object({
 const metaEntry = z.looseObject({ id: z.string().optional(), changes: z.array(z.unknown()) });
 
 const metaChange = z.looseObject({ field: z.string(), value: z.looseObject({}) });
+/** A change's `value`: an object, each field read by the change's reader. */
+type ChangeValue = z.infer<typeof metaChange>["value"];
 
 /** The number a change is for, read on its own, so a change that does not read still routes. */
 const changeNumber = z.looseObject({
@@ -223,7 +225,7 @@ function readElement<T>(
 }
 
 /** The list at `value[key]`, or the whole of it rejected when it is not a list; empty when absent. */
-function listAt(field: string, value: Record<string, unknown>, key: string, out: Read[]) {
+function listAt(field: string, value: ChangeValue, key: string, out: Read[]) {
   const list = value[key];
   if (list === undefined) {
     return [];
@@ -232,7 +234,8 @@ function listAt(field: string, value: Record<string, unknown>, key: string, out:
     out.push(rejected(field, list, [key]));
     return [];
   }
-  return list as unknown[];
+  const items: unknown[] = list;
+  return items;
 }
 
 /** A user, or `null` when Meta named them by neither number nor id. */
@@ -252,7 +255,7 @@ function userOf(
 }
 
 /** The contacts block that names the users of a change, found by id or by number. */
-function contactsOf(field: string, value: Record<string, unknown>, out: Read[]) {
+function contactsOf(field: string, value: ChangeValue, out: Read[]) {
   const contacts = listAt(field, value, "contacts", out).flatMap((contact) => {
     const parsed = metaContact.safeParse(contact);
     if (!parsed.success) {
@@ -351,7 +354,7 @@ function missingBody(message: MessageBody): string | null {
 }
 
 /** A `messages` change: what users sent, edited or deleted, and what happened to the business's messages. */
-function readMessages(field: string, value: Record<string, unknown>, out: Read[]) {
+function readMessages(field: string, value: ChangeValue, out: Read[]) {
   const contactOf = contactsOf(field, value, out);
   for (const element of listAt(field, value, "messages", out)) {
     const message = readElement(field, metaMessage, element, out);
@@ -410,7 +413,7 @@ function readMessages(field: string, value: Record<string, unknown>, out: Read[]
 }
 
 /** A `smb_message_echoes` change: what the business sent, edited or deleted from the WhatsApp Business app. */
-function readEchoes(field: string, value: Record<string, unknown>, out: Read[]) {
+function readEchoes(field: string, value: ChangeValue, out: Read[]) {
   const contactOf = contactsOf(field, value, out);
   for (const element of listAt(field, value, "message_echoes", out)) {
     const echo = readElement(field, metaEcho, element, out);
@@ -444,7 +447,7 @@ function readEchoes(field: string, value: Record<string, unknown>, out: Read[]) 
 }
 
 /** The business's own number, as the change's metadata gives it in digits. */
-function businessNumberOf(value: Record<string, unknown>) {
+function businessNumberOf(value: ChangeValue) {
   return businessMetadata.safeParse(value).data?.metadata.display_phone_number;
 }
 
@@ -502,7 +505,7 @@ function threadsOf(
  * A `history` change: chunks of the chat history a coexistence customer
  * shared, or their refusal, and the content of history media sent later.
  */
-function readHistory(field: string, value: Record<string, unknown>, out: Read[]) {
+function readHistory(field: string, value: ChangeValue, out: Read[]) {
   for (const element of listAt(field, value, "history", out)) {
     const declined = metaHistoryErrors.safeParse(element);
     if (declined.success) {
@@ -566,7 +569,7 @@ function readHistory(field: string, value: Record<string, unknown>, out: Read[])
 }
 
 /** A `smb_app_state_sync` change: contacts added, edited or removed in the WhatsApp Business app. */
-function readStateSync(field: string, value: Record<string, unknown>, out: Read[]) {
+function readStateSync(field: string, value: ChangeValue, out: Read[]) {
   for (const element of listAt(field, value, "state_sync", out)) {
     const sync = readElement(field, metaStateSync, element, out);
     if (!sync) {
@@ -638,7 +641,7 @@ function accountEventOf(update: z.infer<typeof metaAccountUpdate>): Read | null 
 }
 
 /** A change about the account: a template's status or category, or the number's limits and lifecycle. */
-function readAccountChange(field: string, value: Record<string, unknown>, out: Read[]) {
+function readAccountChange(field: string, value: ChangeValue, out: Read[]) {
   switch (field) {
     case "message_template_status_update": {
       const status = readElement(field, metaTemplateStatus, value, out);
@@ -711,10 +714,7 @@ function readAccountChange(field: string, value: Record<string, unknown>, out: R
   }
 }
 
-const readers = new Map<
-  string,
-  (field: string, value: Record<string, unknown>, out: Read[]) => void
->([
+const readers = new Map<string, (field: string, value: ChangeValue, out: Read[]) => void>([
   ["messages", readMessages],
   ["smb_message_echoes", readEchoes],
   ["history", readHistory],
@@ -733,10 +733,13 @@ function routeOf(raw: unknown, accountId: string | undefined): Route | null {
   return account === undefined ? null : { account };
 }
 
-function readChange(
-  raw: unknown,
-  accountId: string | undefined,
-): { route: Route | null; read: Read[] } {
+/** A change's route and what was read of it. */
+interface ReadOne {
+  route: Route | null;
+  read: Read[];
+}
+
+function readChange(raw: unknown, accountId: string | undefined): ReadOne {
   const route = routeOf(raw, accountId);
   const change = metaChange.safeParse(raw);
   if (!change.success) {

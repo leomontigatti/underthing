@@ -3,7 +3,10 @@
 # which `pnpm install` runs. Any failing command stops the commit.
 set -e
 
-# Secrets first: nothing else matters if the commit carries a credential.
+# Staged files only: the formatter and the lint fixes (`staged` in vite.config.ts).
+pnpm exec vp staged
+# Secrets, over what the commit will hold: after the staged fixes, which can
+# rewrite the staged files.
 # Config in `.gitleaks.toml`. gitleaks is not a pnpm dependency, so a missing
 # binary warns and lets the commit through; CI's `checks` job runs the same
 # scan and fails.
@@ -13,5 +16,9 @@ else
   echo "gitleaks not installed, secret scan skipped; CI still runs it" >&2
 fi
 
-# Types over every package: a staged-only check cannot see a broken import elsewhere.
+# Lint, format and types over the whole workspace: a staged-only check cannot see
+# a broken import elsewhere.
 pnpm check
+# Tests on main deleted or weakened. A warning, not a stop: the override is a PR
+# label only the owner adds, which a commit cannot see, so CI's `test-edits` is the gate.
+pnpm --silent check:test-edits || echo "pre-commit: committing anyway; the PR's test-edits check fails until the tests are restored or the owner adds allow-test-edits." >&2

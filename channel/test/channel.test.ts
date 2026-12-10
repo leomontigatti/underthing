@@ -2,23 +2,21 @@ import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import type { SignupFinish } from "@underthing/contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
-import type { WhatsappChannel as WhatsappChannelEntrypoint } from "../src/channel.ts";
 import { connectionOf } from "../src/connection.ts";
 import { directoryOf } from "../src/directory.ts";
-import { fakeMeta, json, metaError, signupRoutes } from "./fake-meta.ts";
+import { bodyOf, fakeMeta, json, metaError, signupRoutes } from "./fake-meta.ts";
 import { fakeProduct } from "./fake-product.ts";
 import { freshId, postWebhook, webhookOf } from "./meta.ts";
 
 const token = "EAAG-business-token";
 
-type ChannelBinding = Service<WhatsappChannelEntrypoint>;
-
 /** The channel as a product reaches it, through a binding whose props name the product (`vitest.config.ts`). */
 function channel(
   binding: "CHANNEL_AS_FAKE" | "CHANNEL_AS_STRANGER" | "CHANNEL_AS_FAKE_V2" = "CHANNEL_AS_FAKE",
 ) {
-  return (env as unknown as Record<string, ChannelBinding>)[binding] as ChannelBinding;
+  return env[binding];
 }
 
 /** A fresh customer, with a number and account of its own. */
@@ -250,7 +248,7 @@ describe("signup in coexistence", () => {
     meta = fakeMeta({
       ...signupRoutes(customer.accountId, customer.phoneNumberId),
       [`POST /${customer.phoneNumberId}/smb_app_data`]: (call) =>
-        (call.body as { sync_type: string }).sync_type === "history"
+        bodyOf(call, z.object({ sync_type: z.string() })).sync_type === "history"
           ? json({}, 503)
           : json({ request_id: "r1" }),
     });
@@ -288,7 +286,7 @@ describe("sending", () => {
     const { customerId, phoneNumberId } = await connected();
     const sends = metaNow({
       [`POST /${phoneNumberId}/messages`]: (call) =>
-        (call.body as { to?: string }).to
+        bodyOf(call, z.object({ to: z.string().optional() })).to
           ? json({
               contacts: [{ input: "5493514440000", wa_id: "5493514440000" }],
               messages: [{ id: "wamid.1" }],
@@ -558,8 +556,9 @@ describe("templates", () => {
 describe("disconnecting", () => {
   it("forgets the connection and the number, and registers the number again with the same PIN", async () => {
     const { customerId, phoneNumberId, accountId } = await connected();
-    const firstPin = (
-      meta?.calls.find((call) => call.path.endsWith("/register"))?.body as { pin: string }
+    const firstPin = bodyOf(
+      meta?.calls.find((call) => call.path.endsWith("/register")),
+      z.object({ pin: z.string() }),
     ).pin;
 
     await channel().disconnect(customerId);
@@ -642,8 +641,9 @@ describe("what the reviews found", () => {
     });
     const finish = cloudApiFinish(customer.accountId, customer.phoneNumberId);
     const failed = await channel().finishSignup(customer.customerId, finish);
-    const firstPin = (
-      meta.calls.find((call) => call.path.endsWith("/register"))?.body as { pin: string }
+    const firstPin = bodyOf(
+      meta.calls.find((call) => call.path.endsWith("/register")),
+      z.object({ pin: z.string() }),
     ).pin;
     const again = metaNow(signupRoutes(customer.accountId, customer.phoneNumberId));
 
@@ -750,7 +750,7 @@ describe("what the reviews found", () => {
     meta = fakeMeta({
       ...signupRoutes(customer.accountId, customer.phoneNumberId),
       [`POST /${customer.phoneNumberId}/smb_app_data`]: (call) =>
-        (call.body as { sync_type: string }).sync_type === "history"
+        bodyOf(call, z.object({ sync_type: z.string() })).sync_type === "history"
           ? metaError(2593108, "History sync window expired")
           : json({}, 503),
     });

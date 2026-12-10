@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Comparing and checking what Meta signs with the app secret.
 
 const encoder = new TextEncoder();
@@ -61,6 +63,10 @@ function bytesOfBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
+/** A signed request's payload: an object that names its algorithm, other fields read by the caller. */
+const signedPayload = z.looseObject({ algorithm: z.string() });
+export type SignedPayload = z.infer<typeof signedPayload>;
+
 /**
  * The payload of a Facebook Login `signed_request`, `<signature>.<payload>`
  * in base64url, when its signature is the HMAC-SHA256 of the payload's
@@ -70,7 +76,7 @@ function bytesOfBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
 export async function signedRequestPayload(
   signedRequest: string,
   appSecret: string,
-): Promise<Record<string, unknown> | null> {
+): Promise<SignedPayload | null> {
   const [encodedSignature, encodedPayload, ...rest] = signedRequest.split(".");
   if (encodedSignature === undefined || encodedPayload === undefined || rest.length > 0) {
     return null;
@@ -97,11 +103,6 @@ export async function signedRequestPayload(
   } catch {
     return null;
   }
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-    return null;
-  }
-  const fields = payload as Record<string, unknown>;
-  return typeof fields.algorithm === "string" && fields.algorithm.toUpperCase() === "HMAC-SHA256"
-    ? fields
-    : null;
+  const fields = signedPayload.safeParse(payload).data;
+  return fields?.algorithm.toUpperCase() === "HMAC-SHA256" ? fields : null;
 }

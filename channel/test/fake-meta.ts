@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { z } from "zod";
 
 // Meta, faked at `fetch` for the tests: the channel's objects run in the tests'
 // isolate, so stubbing the global reaches the Graph API client. Each route is
@@ -15,6 +16,11 @@ export interface MetaCall {
 }
 
 type Route = (call: MetaCall) => Response | Promise<Response>;
+
+/** The body of `call`, read as `shape`; throws when there is no call or it does not read. */
+export function bodyOf<T extends z.ZodType>(call: MetaCall | undefined, shape: T): z.output<T> {
+  return shape.parse(call?.body);
+}
 
 export function json(body: unknown, status = 200) {
   return Response.json(body, { status });
@@ -58,7 +64,7 @@ export function signupRoutes(
   accountId: string,
   phoneNumberId: string,
   token = "EAAG-business-token",
-): Record<string, Route> {
+) {
   return {
     "GET /oauth/access_token": () => json({ access_token: token, token_type: "bearer" }),
     "GET /debug_token": () => json({ data: { user_id: "meta-user-1", is_valid: true } }),

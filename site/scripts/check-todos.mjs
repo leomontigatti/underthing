@@ -12,7 +12,7 @@ for (const file of files) {
   const unique = [...new Set(hits.map((h) => h.replace(/<[^>]+>/g, "")))];
   if (unique.length) {
     found += unique.length;
-    console.error(`${file}: ${unique.join("; ")}`);
+    console.error(`${String(file)}: ${unique.join("; ")}`);
   }
 }
 if (found) {

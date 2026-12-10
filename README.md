@@ -15,17 +15,35 @@ folder. Node is pinned in `.nvmrc`, pnpm in `packageManager`.
 
 ## Checks
 
-| Where             | What runs                                                                                                                                |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Each commit       | `.githooks/pre-commit`: gitleaks over the staged diff (skipped with a warning when it is not installed), then `pnpm check` (every package's types) |
-| Each PR and `main` | `.github/workflows/ci.yml`. `checks`: gitleaks over the PR's commits, `pnpm audit --prod` (high and critical), `pnpm check`, `pnpm test`, and the site's build, `check:html` and `check:todos`. `actions-gate`: zizmor and actionlint over the workflows |
-| GitHub            | Secret scanning with push protection refuses a push that carries a known provider's token                                                |
+| Where              | What runs                                                                                                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Each agent edit    | `.agents/hooks/format-edited-file.sh` formats the file; at the end of a turn `.agents/hooks/stop-typecheck-lint.sh` blocks on a red `vp check` (wired in `.claude/settings.json` and `.codex/hooks.json`) |
+| Each commit        | `.githooks/pre-commit`: gitleaks over the staged diff (skipped with a warning when not installed), `vp staged` (format and lint fixes), `pnpm check`, and a warning from `check:test-edits`               |
+| Each PR and `main` | `ci.yml`: `checks` (gitleaks over the PR's commits, `pnpm audit --prod`, `pnpm check`, `pnpm test`, the site's build, `check:html` and `check:todos`) and `actions-gate` (zizmor and actionlint)          |
+| Each PR            | `pr-title` (a conventional commit with an English subject), `test-edits` (no test on `main` deleted or weakened, unless the owner adds `allow-test-edits`) and `review-record` (`docs/agents/review.md`)  |
+| GitHub             | Secret scanning with push protection refuses a push that carries a known provider's token                                                                                                                 |
 
-`pnpm install` wires the hook (the root `prepare` script sets
+Root commands:
+
+```sh
+pnpm check          # vp check (Oxlint type-aware, Oxfmt, types), then each package's check
+pnpm check:fix      # the lint and format fixes
+pnpm test           # the scripts' tests (Vite+), then each package's tests
+```
+
+Lint and format are Vite+ (`vite.config.ts`, modelled on mirana's): Oxlint's
+correctness rules pinned one by one, the type-aware rules, and a ban on
+`fetch` outside `channel/src/graph-api.ts`. A rule is turned off for one line
+only, with `// oxlint-disable-next-line <rule> -- <why>`. Vite+ runs only the
+lint, the format and the scripts' tests: each package keeps its own build and
+tests.
+
+`pnpm install` wires the git hook (the root `prepare` script sets
 `core.hooksPath`). gitleaks reads `.gitleaks.toml`; install it from its
 [releases](https://github.com/gitleaks/gitleaks/releases) into `~/.local/bin`.
 Dependabot bumps only the Actions pins; the npm packages and the hand-pinned
-tools are moved by hand until the weekly dependency update exists.
+tools move by [docs/dependency-updates.md](docs/dependency-updates.md), a weekly
+T3 task once the owner schedules it.
 
 ## The site
 

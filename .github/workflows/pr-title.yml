@@ -1,0 +1,43 @@
+# PR-title gate: PRs are squash-merged, so the title lands on `main` as the
+# commit subject. It must be a conventional commit with an English subject
+# (scripts/check-pr-title.ts). Its own workflow because it needs `edited`:
+# fixing a title re-runs the gate without re-running CI.
+name: PR title
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      # Node's builtins only: no install.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # The gate as `main` has it, so a PR cannot weaken the gate that judges it.
+      # Only the PR that adds the script, when `main` has none yet, runs its own.
+      - name: the gate from main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          if git cat-file -e origin/main:scripts/check-pr-title.ts 2>/dev/null; then
+            git show origin/main:scripts/check-pr-title.ts > "$RUNNER_TEMP/check-pr-title.ts"
+          else
+            cp scripts/check-pr-title.ts "$RUNNER_TEMP/check-pr-title.ts"
+          fi
+      # The title goes through `env`, never into the script: it is the PR author's text.
+      - name: check:pr-title (conventional prefix, English subject)
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node "$RUNNER_TEMP/check-pr-title.ts"
