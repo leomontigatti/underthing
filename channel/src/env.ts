@@ -13,12 +13,12 @@ declare global {
     interface Env {
       DIRECTORY: DurableObjectNamespace<WhatsappDirectory>;
       CONNECTIONS: DurableObjectNamespace<WhatsappConnection>;
-      /** Signs Meta's calls and exchanges signup codes (Secrets Store). */
-      META_APP_SECRET: SecretsStoreSecret;
-      /** Answers the webhook's handshake (Secrets Store). */
-      WHATSAPP_VERIFY_TOKEN: SecretsStoreSecret;
-      /** 32 bytes in base64, each connection's key is derived from (Secrets Store). */
-      CHANNEL_ENCRYPTION_KEY: SecretsStoreSecret;
+      /** Signs Meta's calls and exchanges signup codes (a Worker secret). */
+      META_APP_SECRET?: string;
+      /** Answers the webhook's handshake (a Worker secret). */
+      WHATSAPP_VERIFY_TOKEN?: string;
+      /** 32 bytes in base64, each connection's key is derived from (a Worker secret). */
+      CHANNEL_ENCRYPTION_KEY?: string;
       META_APP_ID?: string;
       WHATSAPP_SIGNUP_CONFIG_ID?: string;
       /** Each product the channel serves (`products.ts`). */

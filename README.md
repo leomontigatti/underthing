@@ -156,24 +156,19 @@ again through the channel before Meta's callback moves.
    `outcomeUnknown` and `invalidFinish`, which a product on 1.0 would misread
    (`contract/README.md` § Changes). The same holds for every product the
    channel binds, before each deploy of the channel.
-2. Create the channel's secrets in the account's Secrets Store (one store per
-   account; `pnpm exec wrangler secrets-store store list --remote`, or
-   `pnpm exec wrangler secrets-store store create <name> --remote` if there
-   is none), each with the scope `workers`:
-   `pnpm exec wrangler secrets-store secret create <store-id> --name <name>
-   --scopes workers --remote`, which prompts for the value, so it stays out
-   of the shell's history. The names are the `secret_name`s in
-   `channel/wrangler.jsonc`: the Meta app's secret, the webhook's verify
-   token (a new random string) and the encryption key
-   (`openssl rand -base64 32`). Then set the store's id as `store_id` in
-   `channel/wrangler.jsonc` (an id, not a secret) and commit it. The deploying
-   token needs the "Account Secrets Store Edit" permission (or the Secrets
-   Store Deployer role).
-3. Deploy the channel with its configuration in the same step, so no Worker
-   runs without it: write `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID` to a
-   file outside the repository and run
-   `pnpm exec wrangler deploy --secrets-file <file>` in `channel/`. The
-   deploy binds the store's secrets and `mirana`, and attaches
+2. Write the channel's secrets to a JSON file outside the repository,
+   `{ "NAME": "value", … }` (JSON, not a dotenv file, which expands any `$`
+   in a value), with the names in `channel/wrangler.jsonc` and none of them
+   exported in the shell, whose value would win:
+   `META_APP_SECRET` (the Meta app's secret), `WHATSAPP_VERIFY_TOKEN`
+   (`openssl rand -hex 32`), `CHANNEL_ENCRYPTION_KEY` (`openssl rand -base64 32`),
+   `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID`. They are the Worker's own
+   secrets; a later change to one is `pnpm exec wrangler secret put <NAME>`
+   in `channel/`. Never replace `CHANNEL_ENCRYPTION_KEY` once a number is
+   connected: the tokens it sealed would no longer open.
+3. Deploy the channel with its secrets in the same step, so no Worker runs
+   without them: `pnpm exec wrangler deploy --secrets-file <file>` in
+   `channel/`. The deploy binds `mirana`, and attaches
    `channel.underthing.dev` as its custom domain, which creates its DNS
    record: read `~/.t3/projects/infra/README.md` and `AGENTS.md` first.
    Delete the file afterwards.
