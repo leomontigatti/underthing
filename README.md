@@ -156,10 +156,12 @@ again through the channel before Meta's callback moves.
    `outcomeUnknown` and `invalidFinish`, which a product on 1.0 would misread
    (`contract/README.md` § Changes). The same holds for every product the
    channel binds, before each deploy of the channel.
-2. Write the channel's secrets to a file outside the repository, one
-   `NAME=value` per line (the names in `channel/wrangler.jsonc`):
-   `META_APP_SECRET` (the Meta app's secret), `WHATSAPP_VERIFY_TOKEN` (a new
-   random string), `CHANNEL_ENCRYPTION_KEY` (`openssl rand -base64 32`),
+2. Write the channel's secrets to a JSON file outside the repository,
+   `{ "NAME": "value", … }` (JSON, not a dotenv file, which expands any `$`
+   in a value), with the names in `channel/wrangler.jsonc` and none of them
+   exported in the shell, whose value would win:
+   `META_APP_SECRET` (the Meta app's secret), `WHATSAPP_VERIFY_TOKEN`
+   (`openssl rand -hex 32`), `CHANNEL_ENCRYPTION_KEY` (`openssl rand -base64 32`),
    `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID`. They are the Worker's own
    secrets; a later change to one is `pnpm exec wrangler secret put <NAME>`
    in `channel/`. Never replace `CHANNEL_ENCRYPTION_KEY` once a number is
