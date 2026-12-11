@@ -176,10 +176,7 @@ export class WhatsappConnection extends DurableObject {
   }
 
   async #cipher(customer: Customer): Promise<Cipher> {
-    return cipherFor(
-      await secretOf(this.env.CHANNEL_ENCRYPTION_KEY, "CHANNEL_ENCRYPTION_KEY"),
-      customer,
-    );
+    return cipherFor(secretOf(this.env.CHANNEL_ENCRYPTION_KEY, "CHANNEL_ENCRYPTION_KEY"), customer);
   }
 
   /** Runs `change` after the connection's earlier changes, so a signup and a disconnect never interleave. */
@@ -228,7 +225,7 @@ export class WhatsappConnection extends DurableObject {
     if (!appId) {
       throw new Error("The signup settings are incomplete: check signupLaunch() first");
     }
-    const appSecret = await secretOf(this.env.META_APP_SECRET, "META_APP_SECRET");
+    const appSecret = secretOf(this.env.META_APP_SECRET, "META_APP_SECRET");
     const cipher = await this.#cipher(customer);
     const directory = directoryOf(this.env);
     const { businessAccountId } = finish;

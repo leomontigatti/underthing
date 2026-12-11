@@ -66,12 +66,10 @@ export class WhatsappChannel
     }
     // The secrets the signup's finish needs: without one, no signup, as without the ids.
     try {
-      await Promise.all([
-        secretOf(this.env.META_APP_SECRET, "META_APP_SECRET"),
-        secretOf(this.env.CHANNEL_ENCRYPTION_KEY, "CHANNEL_ENCRYPTION_KEY"),
-      ]);
+      secretOf(this.env.META_APP_SECRET, "META_APP_SECRET");
+      secretOf(this.env.CHANNEL_ENCRYPTION_KEY, "CHANNEL_ENCRYPTION_KEY");
     } catch (error) {
-      log.warn("signup", "a secret the signup needs could not be read", {
+      log.warn("signup", "a secret the signup needs is not set", {
         error: errorClass(error),
       });
       return null;

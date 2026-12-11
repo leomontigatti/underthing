@@ -87,14 +87,14 @@ export async function handleWebhook(request: Request, env: Cloudflare.Env): Prom
   if (request.method === "GET") {
     return answerHandshake(
       new URL(request.url),
-      await secretOf(env.WHATSAPP_VERIFY_TOKEN, "WHATSAPP_VERIFY_TOKEN"),
+      secretOf(env.WHATSAPP_VERIFY_TOKEN, "WHATSAPP_VERIFY_TOKEN"),
     );
   }
   if (request.method !== "POST") {
     return new Response(null, { status: 405 });
   }
-  // Read before the body: a secret the store lacks throws, a 500 Meta repeats until it is set.
-  const appSecret = await secretOf(env.META_APP_SECRET, "META_APP_SECRET");
+  // Read before the body: a secret not set throws, a 500 Meta repeats until it is set.
+  const appSecret = secretOf(env.META_APP_SECRET, "META_APP_SECRET");
   const body = new Uint8Array(await request.arrayBuffer());
   if (!(await isSignedByMeta(body, request.headers.get("x-hub-signature-256"), appSecret))) {
     return new Response(null, { status: 401 });

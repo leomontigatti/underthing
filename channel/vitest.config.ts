@@ -1,6 +1,8 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
+import { secretValues } from "./test/secrets.ts";
+
 // The tests run in workerd against `test/worker.ts`: the channel's Worker, plus
 // a fake product it delivers to (`PRODUCT_FAKE`) through a service binding to
 // itself. Meta is faked at `fetch` in each test.
@@ -10,8 +12,11 @@ export default defineConfig({
       main: "./test/worker.ts",
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-        // The Secrets Store secrets come from `wrangler.jsonc`, their values from `test/secrets.ts`.
-        bindings: { META_APP_ID: "1234567890", WHATSAPP_SIGNUP_CONFIG_ID: "987654321" },
+        bindings: {
+          ...secretValues,
+          META_APP_ID: "1234567890",
+          WHATSAPP_SIGNUP_CONFIG_ID: "987654321",
+        },
         serviceBindings: {
           PRODUCT_FAKE: { name: "underthing-channel", entrypoint: "FakeProduct" },
           // The channel as products reach it: the fake product's binding, and two it must refuse.
@@ -38,7 +43,6 @@ export default defineConfig({
   // left a directory call hanging now and then.
   test: {
     include: ["test/**/*.test.ts"],
-    setupFiles: ["./test/secrets.ts"],
     fileParallelism: false,
   },
 });

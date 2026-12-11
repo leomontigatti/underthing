@@ -6,11 +6,13 @@ import { z } from "zod";
 const encoder = new TextEncoder();
 
 /**
- * A secret's value from the Secrets Store. Throws when the store lacks it or
- * it is empty, so the call it serves fails rather than comparing against "".
+ * A Worker secret's value. Throws when it is not set or is empty, so the call
+ * it serves fails rather than comparing against "".
  */
-export async function secretOf(secret: SecretsStoreSecret, name: string): Promise<string> {
-  const value = await secret.get();
+export function secretOf(value: string | undefined, name: string): string {
+  if (value === undefined) {
+    throw new Error(`The secret ${name} is not set`);
+  }
   if (value.length === 0) {
     throw new Error(`The secret ${name} is empty`);
   }
