@@ -600,6 +600,40 @@ describe("what the webhook changes in the connection", () => {
     ]);
   });
 
+  it("fails it when the business uninstalls underthing's app, and leaves it for another app's", async () => {
+    const { customerId, accountId } = await connected();
+    const uninstalled = (partnerAppId: string) =>
+      postWebhook(
+        webhookOf({
+          account: accountId,
+          field: "account_update",
+          value: {
+            event: "PARTNER_APP_UNINSTALLED",
+            waba_info: { waba_id: accountId, owner_business_id: "1", partner_app_id: partnerAppId },
+          },
+        }),
+      );
+
+    await uninstalled("987654321");
+    const afterAnother = (await channel().connection(customerId))?.state;
+    await uninstalled(env.META_APP_ID ?? "");
+
+    expect(afterAnother).toBe("connected");
+    expect(fakeProduct.deliveries[0]?.events).toEqual([
+      expect.objectContaining({ kind: "rejected", field: "account_update" }),
+    ]);
+    expect(await channel().connection(customerId)).toEqual(
+      expect.objectContaining({ state: "failed", failureReason: "PARTNER_APP_UNINSTALLED" }),
+    );
+    expect(await channel().sendText(customerId, { to: { phone: "+1" }, text: "x" })).toEqual({
+      ok: false,
+      reason: "connectionFailed",
+    });
+    expect(fakeProduct.deliveries[1]?.events).toEqual([
+      { kind: "partnerRemoved", reason: "PARTNER_APP_UNINSTALLED", initiatedBy: null, at: entryAt },
+    ]);
+  });
+
   it("holds a coexistence number while offboarded, and resumes it when it reconnects", async () => {
     const { customerId, accountId } = await connected({}, "coexistence");
     const lifecycle = (event: string) =>

@@ -50,7 +50,18 @@ answers 500.
   connections made before Meta signed the request. Meta's documentation does
   not say whether removing a Facebook Login for Business integration calls it,
   nor whether its `user_id` is `debug_token`'s: check both with a test business
-  before relying on it. A removal also comes as the webhook's `PARTNER_REMOVED`.
+  before relying on it. On 2026-12-11 a removal from a person's Integraciones
+  comerciales called it with a user id no signup had stored, and left the
+  token working (issue #18).
+- **A business removes the app**: Meta revokes the signup's token when the
+  business removes the app from its portfolio's connected apps (Facebook Login
+  for Business, Token Invalidation). The webhook's `account_update`
+  `PARTNER_APP_UNINSTALLED` naming underthing's app (`META_APP_ID`) reads as
+  `partnerRemoved` with reason `PARTNER_APP_UNINSTALLED`: the connection fails
+  and drops its token. Another app's uninstall reaches the product unread. An
+  account unshared from underthing comes as `PARTNER_REMOVED`. A revocation
+  Meta announces by neither shows when Meta refuses the token
+  (`tokenRefused`).
 - **Delivery size**: a history chunk's delivery is about twice Meta's JSON
   (each message keeps its `payload`). 40,000 messages (16.5 MB from Meta) fit
   RPC's 32 MiB; 80,000 do not, and the call would answer 500 until Meta gives
