@@ -99,7 +99,7 @@ export async function handleWebhook(request: Request, env: Cloudflare.Env): Prom
   if (!(await isSignedByMeta(body, request.headers.get("x-hub-signature-256"), appSecret))) {
     return new Response(null, { status: 401 });
   }
-  const changes = await readWebhook(new TextDecoder().decode(body));
+  const changes = await readWebhook(new TextDecoder().decode(body), env.META_APP_ID || null);
   if (!changes) {
     log.warn("webhook", "dropped a signed call that is not Meta's webhook");
     return new Response(null, { status: 200 });

@@ -192,6 +192,15 @@ const metaAccountUpdate = z.looseObject({
     .optional(),
 });
 
+/**
+ * The app an uninstall names, and the account it was uninstalled from: without
+ * it the change would go to the entry's id, which can be another account.
+ * Read apart, so another event's `waba_info` cannot fail it.
+ */
+const uninstalledApp = z.looseObject({
+  waba_info: z.looseObject({ waba_id: digits, partner_app_id: z.string() }),
+});
+
 /** The limit, under its newer name first. */
 const metaQualityUpdate = z.looseObject({
   event: z.string().optional(),
@@ -652,10 +661,39 @@ function accountEventsOf(update: z.infer<typeof metaAccountUpdate>, at: number):
 }
 
 /**
+ * The business removed an app from its connected apps, which revokes the
+ * signup's token: underthing's app (`appId`) reads as `partnerRemoved`, and
+ * another app's, or any with `appId` unset, reaches the product unread.
+ */
+function readUninstall(
+  field: string,
+  value: ChangeValue,
+  out: Read[],
+  at: number,
+  appId: string | null,
+) {
+  const uninstall = readOrRejectElement(field, uninstalledApp, value, out);
+  if (!uninstall) {
+    return;
+  }
+  if (appId === null || uninstall.waba_info.partner_app_id !== appId) {
+    out.push(rejected(field, value, ["event"]));
+    return;
+  }
+  out.push({ kind: "partnerRemoved", reason: "PARTNER_APP_UNINSTALLED", initiatedBy: null, at });
+}
+
+/**
  * A change about the account: a template's status or category, or the
  * number's limits and lifecycle, each at `at`, Meta's time for its entry.
  */
-function readAccountChange(field: string, value: ChangeValue, out: Read[], at: number | null) {
+function readAccountChange(
+  field: string,
+  value: ChangeValue,
+  out: Read[],
+  at: number | null,
+  appId: string | null,
+) {
   // Without a time it can be told apart by, an account event is not read: the product gets it unread.
   if (at === null) {
     out.push(rejected(field, value, ["time"]));
@@ -699,6 +737,10 @@ function readAccountChange(field: string, value: ChangeValue, out: Read[], at: n
     }
     case "account_update": {
       const update = readOrRejectElement(field, metaAccountUpdate, value, out);
+      if (update?.event === "PARTNER_APP_UNINSTALLED") {
+        readUninstall(field, value, out, at, appId);
+        return;
+      }
       const events = update && accountEventsOf(update, at);
       if (events) {
         for (const event of events) {
@@ -754,7 +796,12 @@ interface ReadOne {
   read: Read[];
 }
 
-function readChange(raw: unknown, accountId: string | undefined, at: number | null): ReadOne {
+function readChange(
+  raw: unknown,
+  accountId: string | undefined,
+  at: number | null,
+  appId: string | null,
+): ReadOne {
   const route = routeOf(raw, accountId);
   const change = metaChange.safeParse(raw);
   if (!change.success) {
@@ -767,7 +814,7 @@ function readChange(raw: unknown, accountId: string | undefined, at: number | nu
   if (readNumberChange) {
     readNumberChange(field, value, read);
   } else {
-    readAccountChange(field, value, read, at);
+    readAccountChange(field, value, read, at, appId);
   }
   return { route, read };
 }
@@ -842,9 +889,13 @@ function entryTime(time: unknown, receivedAt: number): number | null {
 /**
  * A signed webhook body's changes, each with its events in Meta's order and
  * where they go; `null` when the body is not Meta's webhook at all. An entry
- * that does not read is one rejected element with no route.
+ * that does not read is one rejected element with no route. `appId` is
+ * underthing's Meta app, `null` when it is not set.
  */
-export async function readWebhook(body: string): Promise<ReadChange[] | null> {
+export async function readWebhook(
+  body: string,
+  appId: string | null,
+): Promise<ReadChange[] | null> {
   // Meta's webhook is a handful of levels deep. A body nested far deeper could
   // exhaust the stack when its elements are written back as text, so it is not
   // read at all.
@@ -878,6 +929,7 @@ export async function readWebhook(body: string): Promise<ReadChange[] | null> {
         rawChange,
         entry.data.id,
         entryTime(entry.data.time, receivedAt),
+        appId,
       );
       changes.push({ route, events: await keyed(read) });
     }

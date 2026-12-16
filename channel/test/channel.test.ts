@@ -600,6 +600,44 @@ describe("what the webhook changes in the connection", () => {
     ]);
   });
 
+  it("fails it when the business uninstalls underthing's app, and leaves it for another app's or an unnamed account", async () => {
+    const { customerId, accountId } = await connected();
+    const uninstalled = (wabaInfo: {
+      waba_id?: string;
+      owner_business_id: string;
+      partner_app_id: string;
+    }) =>
+      postWebhook(
+        webhookOf({
+          account: accountId,
+          field: "account_update",
+          value: { event: "PARTNER_APP_UNINSTALLED", waba_info: wabaInfo },
+        }),
+      );
+    const ours = env.META_APP_ID ?? "";
+
+    await uninstalled({ waba_id: accountId, owner_business_id: "1", partner_app_id: "987654321" });
+    await uninstalled({ owner_business_id: "1", partner_app_id: ours });
+    const before = (await channel().connection(customerId))?.state;
+    await uninstalled({ waba_id: accountId, owner_business_id: "1", partner_app_id: ours });
+
+    expect(before).toBe("connected");
+    expect(fakeProduct.deliveries.slice(0, 2).map((delivery) => delivery.events)).toEqual([
+      [expect.objectContaining({ kind: "rejected", issues: ["event"] })],
+      [expect.objectContaining({ kind: "rejected", issues: ["waba_info.waba_id"] })],
+    ]);
+    expect(await channel().connection(customerId)).toEqual(
+      expect.objectContaining({ state: "failed", failureReason: "PARTNER_APP_UNINSTALLED" }),
+    );
+    expect(await channel().sendText(customerId, { to: { phone: "+1" }, text: "x" })).toEqual({
+      ok: false,
+      reason: "connectionFailed",
+    });
+    expect(fakeProduct.deliveries[2]?.events).toEqual([
+      { kind: "partnerRemoved", reason: "PARTNER_APP_UNINSTALLED", initiatedBy: null, at: entryAt },
+    ]);
+  });
+
   it("holds a coexistence number while offboarded, and resumes it when it reconnects", async () => {
     const { customerId, accountId } = await connected({}, "coexistence");
     const lifecycle = (event: string) =>
