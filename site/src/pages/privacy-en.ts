@@ -82,7 +82,8 @@ export const page: Page = {
       Running the practice's assistant: an AI model reads patients' messages and
       drafts replies to offer, book, reschedule or cancel appointments and answer
       questions about the schedule. Before each reply it drafts is sent, the model
-      checks it contains no clinical information and no other patient's data. Voice
+      checks it contains no clinical information and no data about patients that
+      number may not ask about. Voice
       notes patients send are transcribed to text so the assistant can read
       them. Appointment changes are carried out by the app under the practice's
       rules, only once the patient accepts them. When the assistant cannot
@@ -143,9 +144,13 @@ export const page: Page = {
           <td>
             The assistant's AI model (Claude): it reads conversations with
             patients and the schedule data it needs, drafts the replies and
-            checks each one before it is sent.
+            checks each one before it is sent. It also reviews the text of the
+            message templates staff write.
           </td>
-          <td>United States</td>
+          <td>
+            United States. Anthropic may process requests in other countries
+            where it operates.
+          </td>
         </tr>
         <tr>
           <td>Meta Platforms, Inc. (WhatsApp Business Platform)</td>

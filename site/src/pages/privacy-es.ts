@@ -92,7 +92,8 @@ export const page: Page = {
       lee los mensajes de los pacientes y redacta respuestas para ofrecer, pedir,
       cambiar o cancelar turnos y contestar consultas sobre la agenda. Antes de
       enviar cada respuesta que redacta, el modelo la revisa para que no incluya
-      información clínica ni datos de otros pacientes. Los audios que mandan los pacientes se
+      información clínica ni datos de pacientes por los que ese número no puede
+      preguntar. Los audios que mandan los pacientes se
       transcriben a texto para que el asistente pueda leerlos. Los cambios de
       turno los ejecuta la aplicación con las reglas del consultorio, solo cuando
       el paciente los acepta. Cuando el asistente no puede resolver algo, pasa la
@@ -156,9 +157,14 @@ export const page: Page = {
           <td>
             Modelo de inteligencia artificial (Claude) del asistente: lee las
             conversaciones con los pacientes y los datos de agenda que necesita,
-            redacta las respuestas y revisa cada una antes de enviarla.
+            redacta las respuestas y revisa cada una antes de enviarla. También
+            revisa los textos de las plantillas de mensajes que escribe el
+            personal.
           </td>
-          <td>Estados Unidos</td>
+          <td>
+            Estados Unidos. Anthropic puede procesar las solicitudes en otros
+            países donde opera.
+          </td>
         </tr>
         <tr>
           <td>Meta Platforms, Inc. (WhatsApp Business Platform)</td>
