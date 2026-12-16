@@ -91,8 +91,8 @@ export const page: Page = {
       Operar el asistente del consultorio: un modelo de inteligencia artificial
       lee los mensajes de los pacientes y redacta respuestas para ofrecer, pedir,
       cambiar o cancelar turnos y contestar consultas sobre la agenda. Antes de
-      enviar cada respuesta, el modelo la revisa para que no incluya información
-      clínica ni datos de otros pacientes. Los audios que mandan los pacientes se
+      enviar cada respuesta que redacta, el modelo la revisa para que no incluya
+      información clínica ni datos de otros pacientes. Los audios que mandan los pacientes se
       transcriben a texto para que el asistente pueda leerlos. Los cambios de
       turno los ejecuta la aplicación con las reglas del consultorio, solo cuando
       el paciente los acepta. Cuando el asistente no puede resolver algo, pasa la
@@ -100,8 +100,9 @@ export const page: Page = {
     </li>
     <li>
       Avisar al personal del consultorio, dentro de la aplicación, de turnos
-      nuevos, cambios, cancelaciones y conversaciones que necesitan a una persona.
-      El personal lee y responde a los pacientes solo desde la aplicación.
+      nuevos y cancelaciones. Las conversaciones que necesitan a una persona
+      quedan en la bandeja de entrada de la aplicación, desde donde el personal
+      lee y responde a los pacientes.
     </li>
     <li>Guardar la historia clínica que registra el consultorio.</li>
     <li>Dar soporte, mantener la seguridad del servicio y cumplir obligaciones legales.</li>
@@ -136,15 +137,14 @@ export const page: Page = {
         <tr>
           <td>Cloudflare, Inc.</td>
           <td>
-            Alojamiento de la aplicación y de este sitio; base de datos, archivos
-            e inicio de sesión del personal. Con Workers AI, transcripción a texto
+            Alojamiento de la aplicación y de este sitio; base de datos e inicio
+            de sesión del personal. Con Workers AI, transcripción a texto
             de los audios de los pacientes; Cloudflare no usa esos datos para
             entrenar modelos.
           </td>
           <td>
-            Estados Unidos, donde se guardan los datos. Cada conexión pasa por el
-            centro de datos de Cloudflare más cercano, que desde Argentina suele
-            estar en Argentina. Los audios se transcriben en los centros de datos
+            Estados Unidos, donde se guardan los datos. Cada conexión pasa por un centro
+            de datos de Cloudflare, que puede estar en Argentina. Los audios se transcriben en los centros de datos
             de Cloudflare que tienen el modelo, en Estados Unidos o en otros países.
           </td>
         </tr>

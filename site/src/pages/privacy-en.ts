@@ -81,17 +81,17 @@ export const page: Page = {
     <li>
       Running the practice's assistant: an AI model reads patients' messages and
       drafts replies to offer, book, reschedule or cancel appointments and answer
-      questions about the schedule. Before each reply is sent, the model checks
-      it contains no clinical information and no other patient's data. Voice
+      questions about the schedule. Before each reply it drafts is sent, the model
+      checks it contains no clinical information and no other patient's data. Voice
       notes patients send are transcribed to text so the assistant can read
       them. Appointment changes are carried out by the app under the practice's
       rules, only once the patient accepts them. When the assistant cannot
       resolve something, it hands the conversation to a person at the practice.
     </li>
     <li>
-      Notifying the practice's staff, within the app, of new, changed and
-      cancelled appointments and of conversations that need a person. Staff
-      read and answer patients only from the app.
+      Notifying the practice's staff, within the app, of new and cancelled
+      appointments. Conversations that need a person stay in the app's inbox,
+      where staff read and answer patients.
     </li>
     <li>Storing the clinical records the practice keeps.</li>
     <li>Providing support, keeping the service secure and meeting legal obligations.</li>
@@ -126,14 +126,12 @@ export const page: Page = {
         <tr>
           <td>Cloudflare, Inc.</td>
           <td>
-            Hosting the app and this website; database, file storage and staff
-            sign-in. With Workers AI, transcribing patients' voice notes to text;
+            Hosting the app and this website; database and staff sign-in. With Workers AI, transcribing patients' voice notes to text;
             Cloudflare does not use that data to train models.
           </td>
           <td>
-            United States, where data is stored. Each connection goes through
-            Cloudflare's nearest data centre, which from Argentina is usually in
-            Argentina. Voice notes are transcribed in whichever Cloudflare data
+            United States, where data is stored. Each connection goes through a
+            Cloudflare data centre, which may be in Argentina. Voice notes are transcribed in whichever Cloudflare data
             centres run the model, in the United States or other countries.
           </td>
         </tr>
