@@ -42,8 +42,7 @@ export const page: Page = {
   <p>
     Ask your practice's administrator to close your account, or write to us at
     ${contact("en")} from your account's email address, with the subject
-    "Data deletion". We delete your account, your sign-in data and your Telegram
-    link.
+    "Data deletion". We delete your account and your sign-in data.
   </p>
 
   <h2>What happens next</h2>
