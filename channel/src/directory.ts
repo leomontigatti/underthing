@@ -17,8 +17,6 @@ export interface Customer {
 export interface DirectoryEntry extends Customer {
   phoneNumberId: string;
   businessAccountId: string;
-  /** The Meta user who ran the signup, as Meta's deauthorize callback names them; `null` when unknown. */
-  metaUserId: string | null;
 }
 
 export type ClaimResult = { ok: true } | { ok: false; reason: "numberTaken" | "accountTaken" };
@@ -35,17 +33,13 @@ export class WhatsappDirectory extends DurableObject {
       customer_id TEXT NOT NULL,
       phone_number_id TEXT NOT NULL UNIQUE,
       business_account_id TEXT NOT NULL UNIQUE,
-      meta_user_id TEXT,
       PRIMARY KEY (product, customer_id)
     )`);
-    this.#sql.exec(
-      "CREATE INDEX IF NOT EXISTS connected_number_meta_user ON connected_number (meta_user_id)",
-    );
   }
 
   /** Whether the customer may claim the number and its account: refused while another customer, of any product, has either. */
   check(
-    entry: Omit<DirectoryEntry, "metaUserId" | "phoneNumberId"> & { phoneNumberId: string | null },
+    entry: Omit<DirectoryEntry, "phoneNumberId"> & { phoneNumberId: string | null },
   ): ClaimResult {
     if (
       entry.phoneNumberId !== null &&
@@ -66,17 +60,15 @@ export class WhatsappDirectory extends DurableObject {
       return free;
     }
     this.#sql.exec(
-      `INSERT INTO connected_number (product, customer_id, phone_number_id, business_account_id, meta_user_id)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO connected_number (product, customer_id, phone_number_id, business_account_id)
+       VALUES (?, ?, ?, ?)
        ON CONFLICT (product, customer_id) DO UPDATE SET
          phone_number_id = excluded.phone_number_id,
-         business_account_id = excluded.business_account_id,
-         meta_user_id = excluded.meta_user_id`,
+         business_account_id = excluded.business_account_id`,
       entry.product,
       entry.customerId,
       entry.phoneNumberId,
       entry.businessAccountId,
-      entry.metaUserId,
     );
     return { ok: true };
   }
@@ -100,11 +92,6 @@ export class WhatsappDirectory extends DurableObject {
     return this.#customersWhere("business_account_id", businessAccountId)[0] ?? null;
   }
 
-  /** The customers whose signup the Meta user ran. */
-  customersSignedUpBy(metaUserId: string): Customer[] {
-    return this.#customersWhere("meta_user_id", metaUserId);
-  }
-
   #takenByAnother(
     column: "phone_number_id" | "business_account_id",
     value: string,
@@ -115,10 +102,7 @@ export class WhatsappDirectory extends DurableObject {
     );
   }
 
-  #customersWhere(
-    column: "phone_number_id" | "business_account_id" | "meta_user_id",
-    value: string,
-  ) {
+  #customersWhere(column: "phone_number_id" | "business_account_id", value: string) {
     return this.#sql
       .exec<{ product: string; customer_id: string }>(
         `SELECT product, customer_id FROM connected_number WHERE ${column} = ?`,

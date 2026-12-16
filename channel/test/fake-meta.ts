@@ -67,7 +67,6 @@ export function signupRoutes(
 ) {
   return {
     "GET /oauth/access_token": () => json({ access_token: token, token_type: "bearer" }),
-    "GET /debug_token": () => json({ data: { user_id: "meta-user-1", is_valid: true } }),
     [`GET /${accountId}/phone_numbers`]: () =>
       json({
         data: [

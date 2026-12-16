@@ -58,9 +58,6 @@ const sendAnswer = z.object({
 });
 const mediaAnswer = z.object({ url: text, mime_type: text });
 const tokenAnswer = z.object({ access_token: text });
-const debugTokenAnswer = z.object({
-  data: z.object({ user_id: text }).nullable().catch(null),
-});
 const templateAnswer = z.object({ id: text, status: text, rejected_reason: text });
 const templateListAnswer = z.object({
   data: z
@@ -467,14 +464,6 @@ export const graphApi = {
       throw new Error("The Graph API exchanged the code without returning a token");
     }
     return { ok: true, token } as const;
-  },
-
-  /** The Meta user the token was granted by, as Meta's deauthorize callback names them; `null` when Meta does not say. */
-  async tokenUser(appId: string, appSecret: string, token: string): Promise<string | null> {
-    const answer = await call("debug_token", `${appId}|${appSecret}`, {
-      query: { input_token: token },
-    });
-    return answer.ok ? (fieldsOf(debugTokenAnswer, answer.body).data?.user_id ?? null) : null;
   },
 
   /** The account's numbers: its own list, so a number of another account is not taken on the browser's word. */

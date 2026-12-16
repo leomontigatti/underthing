@@ -184,7 +184,6 @@ again through the channel before Meta's callback moves.
      to the allowed domains for the JavaScript SDK (mirana's page launches
      Embedded Signup).
 6. Connect a test number through mirana and check that a message reaches it,
-   and that removing the app from the test business fails the connection
-   (`channel/README.md` § Decisions: the deauthorize callback's user id is
-   not confirmed by Meta's documentation).
+   and that removing the app from the test business's connected apps fails
+   the connection (`channel/README.md` § Decisions).
 7. Delete the old `underthing` Worker once nothing reaches it.

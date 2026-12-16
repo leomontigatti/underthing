@@ -61,7 +61,7 @@ export async function connectInDirectory(product = "fake"): Promise<TestConnecti
     phoneNumberId: freshId(),
     businessAccountId: freshId(),
   };
-  const claimed = await directoryOf(env).claim({ ...connection, metaUserId: null });
+  const claimed = await directoryOf(env).claim(connection);
   if (!claimed.ok) {
     throw new Error(`claim refused: ${claimed.reason}`);
   }
