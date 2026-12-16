@@ -43,8 +43,7 @@ export const page: Page = {
   <p>
     Pedile al administrador de tu consultorio que dé de baja tu cuenta, o
     escribinos a ${contact("es")} desde el email de tu cuenta, con el asunto
-    "Eliminación de datos". Eliminamos tu cuenta, tus datos de inicio de sesión y
-    la vinculación con Telegram.
+    "Eliminación de datos". Eliminamos tu cuenta y tus datos de inicio de sesión.
   </p>
 
   <h2>Qué pasa después</h2>

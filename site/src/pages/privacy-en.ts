@@ -52,8 +52,7 @@ export const page: Page = {
   <h3>Practice staff</h3>
   <ul>
     <li>Name, email, role and permissions within the practice.</li>
-    <li>Sign-in data, handled by Clerk (section 5).</li>
-    <li>If a practitioner links Telegram to receive notifications: their Telegram chat ID.</li>
+    <li>Sign-in data: the password, stored irreversibly transformed (hashed), and open sessions.</li>
   </ul>
   <h3>The practice's patients</h3>
   <ul>
@@ -82,15 +81,19 @@ export const page: Page = {
     <li>
       Running the practice's assistant: an AI model reads patients' messages and
       drafts replies to offer, book, reschedule or cancel appointments and answer
-      questions about the schedule. Appointment changes are carried out by the
-      app under the practice's rules, only once the patient accepts them. When
-      the assistant cannot resolve something, it hands the conversation to a
-      person at the practice.
+      questions about the schedule. Before each reply it drafts is sent, the model
+      checks it contains no clinical information and no data about patients that
+      number may not ask about. Voice
+      notes patients send are transcribed to text so the assistant can read
+      them. Appointment changes are carried out by the app under the practice's
+      rules, only once the patient accepts them. When the assistant cannot
+      resolve something, it hands the conversation to a person at the practice.
     </li>
     <li>
-      Notifying practitioners over Telegram of new, changed and cancelled
-      appointments. When a conversation is handed to a practitioner, the
-      notification includes what the patient wrote, so they can answer.
+      Notifying the practice's staff, within the app, of new and cancelled
+      appointments and of conversations that need a person. Those
+      conversations stay in the app's inbox, where staff read and answer
+      patients.
     </li>
     <li>Storing the clinical records the practice keeps.</li>
     <li>Providing support, keeping the service secure and meeting legal obligations.</li>
@@ -103,10 +106,24 @@ export const page: Page = {
   <h2>5. Sub-processors and countries</h2>
   <p>
     We use these providers to run the service. They process data on our behalf
-    and only for the stated purpose. Some are outside Argentina, so data is
-    transferred to other countries, under the contractual safeguards the law
-    requires.
+    and only for the stated purpose. They are outside Argentina, so data is
+    transferred to other countries:
   </p>
+  <ul>
+    <li>
+      The app's data (patients' and staff's) is stored in the United States, at
+      Cloudflare, which hosts the app.
+    </li>
+    <li>
+      WhatsApp conversations with the practice's number (patients' and those of
+      numbers that match no patient yet, staff's replies included) and the
+      schedule data the assistant needs to answer (for example the patient's
+      first name, their upcoming appointments, the practitioner and the
+      service) are sent to
+      Anthropic, in the United States, because its model is the one that reads
+      them and drafts the assistant's replies.
+    </li>
+  </ul>
   <div class="table-wrap">
     <table>
       <thead>
@@ -115,32 +132,33 @@ export const page: Page = {
       <tbody>
         <tr>
           <td>Cloudflare, Inc.</td>
-          <td>Hosting the app and this website; database and file storage.</td>
-          <td>United States (data is stored there)</td>
+          <td>
+            Hosting the app and this website; database and staff sign-in. With Workers AI, transcribing patients' voice notes to text;
+            Cloudflare does not use that data to train models.
+          </td>
+          <td>
+            United States, where data is stored. Each connection goes through a
+            Cloudflare data centre, which may be in Argentina. Voice notes are transcribed in whichever Cloudflare data
+            centres run the model, in the United States or other countries.
+          </td>
         </tr>
         <tr>
-          <td>Clerk, Inc.</td>
-          <td>Sign-in for practices' staff.</td>
-          <td>United States</td>
+          <td>Anthropic, PBC</td>
+          <td>
+            The assistant's AI model (Claude): it reads conversations with
+            patients and the schedule data it needs, drafts the replies and
+            checks each one before it is sent. It also reviews the text of the
+            message templates staff write.
+          </td>
+          <td>
+            United States. Anthropic may process requests in other countries
+            where it operates.
+          </td>
         </tr>
         <tr>
           <td>Meta Platforms, Inc. (WhatsApp Business Platform)</td>
           <td>Sending and receiving WhatsApp messages with the practice's number.</td>
           <td>United States and other countries where Meta operates</td>
-        </tr>
-        <tr>
-          <td>Cloudflare, Inc. (Workers AI)</td>
-          <td>
-            AI model that reads and answers patients' messages. It runs on
-            Cloudflare's infrastructure, and Cloudflare does not use the data to
-            train models.
-          </td>
-          <td>United States and other countries where Cloudflare has data centres</td>
-        </tr>
-        <tr>
-          <td>Telegram</td>
-          <td>Notifications to the practice's practitioners.</td>
-          <td>United Arab Emirates and data centres in other countries</td>
         </tr>
       </tbody>
     </table>
@@ -164,7 +182,7 @@ export const page: Page = {
   <h2>7. Security</h2>
   <ul>
     <li>All connections are encrypted (HTTPS).</li>
-    <li>Clinical text is encrypted by the app before it is stored, so it is not readable in the database.</li>
+    <li>Data is stored encrypted on Cloudflare's disks.</li>
     <li>Each practice's data is kept separate from every other practice's.</li>
     <li>
       Only staff the practice authorises have access, with their role's

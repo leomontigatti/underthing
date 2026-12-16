@@ -29,9 +29,9 @@ export const CONTACT: Contact = {
 };
 
 export const LAST_UPDATED = {
-  iso: "2026-11-06",
-  es: "6 de noviembre de 2026",
-  en: "November 6, 2026",
+  iso: "2026-12-16",
+  es: "16 de diciembre de 2026",
+  en: "December 16, 2026",
 };
 
 export type Lang = "es" | "en";

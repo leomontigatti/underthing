@@ -1,7 +1,10 @@
 // DRAFT — NEEDS REVIEW BY COUNSEL before it is relied on. Written by the
 // developer, not a lawyer. In particular: the international-transfer basis
-// (Ley 25.326 art. 12), Telegram's place for handoffs, retention periods, and
-// where Workers AI runs inference. Keep /en/privacy in step with this page.
+// (Ley 25.326 art. 12) for patients' messages sent to Anthropic in the United
+// States (mirana issue #282, open), retention periods, and where Workers AI
+// runs inference. Section 5 states where data goes and why, and claims no
+// legal basis for the transfer until #282 settles one. Keep /en/privacy in
+// step with this page.
 import { contact } from "../contact.ts";
 import { html, type Page } from "../html.ts";
 import { LAST_UPDATED, LEGAL, ROUTES } from "../site.ts";
@@ -54,10 +57,9 @@ export const page: Page = {
   <h3>Personal del consultorio</h3>
   <ul>
     <li>Nombre, email, rol y permisos dentro del consultorio.</li>
-    <li>Datos de inicio de sesión, que gestiona Clerk (sección 5).</li>
     <li>
-      Si el profesional vincula Telegram para recibir avisos: su identificador de
-      chat de Telegram.
+      Datos de inicio de sesión: la contraseña, que se guarda transformada de forma
+      irreversible (hash), y las sesiones abiertas.
     </li>
   </ul>
   <h3>Pacientes del consultorio</h3>
@@ -88,15 +90,20 @@ export const page: Page = {
     <li>
       Operar el asistente del consultorio: un modelo de inteligencia artificial
       lee los mensajes de los pacientes y redacta respuestas para ofrecer, pedir,
-      cambiar o cancelar turnos y contestar consultas sobre la agenda. Los
-      cambios de turno los ejecuta la aplicación con las reglas del consultorio,
-      solo cuando el paciente los acepta. Cuando el asistente no puede resolver
-      algo, pasa la conversación a una persona del consultorio.
+      cambiar o cancelar turnos y contestar consultas sobre la agenda. Antes de
+      enviar cada respuesta que redacta, el modelo la revisa para que no incluya
+      información clínica ni datos de pacientes por los que ese número no puede
+      preguntar. Los audios que mandan los pacientes se
+      transcriben a texto para que el asistente pueda leerlos. Los cambios de
+      turno los ejecuta la aplicación con las reglas del consultorio, solo cuando
+      el paciente los acepta. Cuando el asistente no puede resolver algo, pasa la
+      conversación a una persona del consultorio.
     </li>
     <li>
-      Avisar a los profesionales por Telegram de turnos nuevos, cambios y
-      cancelaciones. Cuando una conversación se pasa a un profesional, el aviso
-      incluye lo que escribió el paciente, para que pueda responderle.
+      Avisar al personal del consultorio, dentro de la aplicación, de turnos
+      nuevos, cancelaciones y conversaciones que necesitan a una persona. Esas
+      conversaciones quedan en la bandeja de entrada de la aplicación, desde
+      donde el personal lee y responde a los pacientes.
     </li>
     <li>Guardar la historia clínica que registra el consultorio.</li>
     <li>Dar soporte, mantener la seguridad del servicio y cumplir obligaciones legales.</li>
@@ -109,10 +116,23 @@ export const page: Page = {
   <h2>5. Subencargados y países</h2>
   <p>
     Para prestar el servicio usamos estos proveedores, que tratan datos por
-    nuestra cuenta y solo para lo indicado. Algunos están fuera de Argentina, por
-    lo que los datos se transfieren a otros países, con las garantías
-    contractuales que exige la ley.
+    nuestra cuenta y solo para lo indicado. Están fuera de Argentina, así que los
+    datos se transfieren a otros países:
   </p>
+  <ul>
+    <li>
+      Los datos de la aplicación (los de los pacientes y los del personal) se
+      guardan en Estados Unidos, en Cloudflare, que aloja la aplicación.
+    </li>
+    <li>
+      Las conversaciones de WhatsApp con el número del consultorio (las de
+      pacientes y las de números que todavía no corresponden a ningún paciente,
+      incluidas las respuestas del personal) y los datos de agenda que el
+      asistente necesita para contestar (por ejemplo, el nombre de pila del
+      paciente, sus próximos turnos, el profesional y el servicio) se envían a Anthropic, en Estados Unidos,
+      porque su modelo es el que los lee y redacta las respuestas del asistente.
+    </li>
+  </ul>
   <div class="table-wrap">
     <table>
       <thead>
@@ -121,32 +141,36 @@ export const page: Page = {
       <tbody>
         <tr>
           <td>Cloudflare, Inc.</td>
-          <td>Alojamiento de la aplicación y de este sitio; base de datos y archivos.</td>
-          <td>Estados Unidos (los datos se guardan allí)</td>
+          <td>
+            Alojamiento de la aplicación y de este sitio; base de datos e inicio
+            de sesión del personal. Con Workers AI, transcripción a texto
+            de los audios de los pacientes; Cloudflare no usa esos datos para
+            entrenar modelos.
+          </td>
+          <td>
+            Estados Unidos, donde se guardan los datos. Cada conexión pasa por un centro
+            de datos de Cloudflare, que puede estar en Argentina. Los audios se transcriben en los centros de datos
+            de Cloudflare que tienen el modelo, en Estados Unidos o en otros países.
+          </td>
         </tr>
         <tr>
-          <td>Clerk, Inc.</td>
-          <td>Inicio de sesión del personal de los consultorios.</td>
-          <td>Estados Unidos</td>
+          <td>Anthropic, PBC</td>
+          <td>
+            Modelo de inteligencia artificial (Claude) del asistente: lee las
+            conversaciones con los pacientes y los datos de agenda que necesita,
+            redacta las respuestas y revisa cada una antes de enviarla. También
+            revisa los textos de las plantillas de mensajes que escribe el
+            personal.
+          </td>
+          <td>
+            Estados Unidos. Anthropic puede procesar las solicitudes en otros
+            países donde opera.
+          </td>
         </tr>
         <tr>
           <td>Meta Platforms, Inc. (WhatsApp Business Platform)</td>
           <td>Envío y recepción de mensajes de WhatsApp con el número del consultorio.</td>
           <td>Estados Unidos y otros países donde opera Meta</td>
-        </tr>
-        <tr>
-          <td>Cloudflare, Inc. (Workers AI)</td>
-          <td>
-            Modelo de inteligencia artificial que lee y responde los mensajes de
-            los pacientes. Corre en la infraestructura de Cloudflare, que no usa
-            los datos para entrenar modelos.
-          </td>
-          <td>Estados Unidos y otros países donde Cloudflare tiene centros de datos</td>
-        </tr>
-        <tr>
-          <td>Telegram</td>
-          <td>Avisos a los profesionales del consultorio.</td>
-          <td>Emiratos Árabes Unidos y centros de datos en otros países</td>
         </tr>
       </tbody>
     </table>
@@ -175,10 +199,7 @@ export const page: Page = {
   <h2>7. Seguridad</h2>
   <ul>
     <li>Todas las conexiones van cifradas (HTTPS).</li>
-    <li>
-      El texto clínico se cifra en la aplicación antes de guardarse, así que no
-      queda legible en la base de datos.
-    </li>
+    <li>Los datos se guardan cifrados en los discos de Cloudflare.</li>
     <li>Los datos de cada consultorio están separados de los de los demás.</li>
     <li>
       Solo accede el personal que el consultorio autoriza, con los permisos de su
