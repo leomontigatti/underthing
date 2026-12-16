@@ -192,8 +192,14 @@ const metaAccountUpdate = z.looseObject({
     .optional(),
 });
 
-/** The app an uninstall names; read apart, so another event's `waba_info` cannot fail it. */
-const uninstalledApp = z.looseObject({ waba_info: z.looseObject({ partner_app_id: z.string() }) });
+/**
+ * The app an uninstall names, and the account it was uninstalled from: without
+ * it the change would go to the entry's id, which can be another account.
+ * Read apart, so another event's `waba_info` cannot fail it.
+ */
+const uninstalledApp = z.looseObject({
+  waba_info: z.looseObject({ waba_id: digits, partner_app_id: z.string() }),
+});
 
 /** The limit, under its newer name first. */
 const metaQualityUpdate = z.looseObject({
@@ -613,16 +619,8 @@ function latestOf(expirations: (number | undefined)[]): number | null {
   return until;
 }
 
-/**
- * The events of an `account_update`, at Meta's time `at`; `null` for one the
- * channel does not read. `appId` is underthing's app: another app's uninstall
- * is not read.
- */
-function accountEventsOf(
-  update: z.infer<typeof metaAccountUpdate>,
-  at: number,
-  appId: string | null,
-): Read[] | null {
+/** The events of an `account_update`, at Meta's time `at`; `null` for one the channel does not read. */
+function accountEventsOf(update: z.infer<typeof metaAccountUpdate>, at: number): Read[] | null {
   const { event, restriction_info: restrictions = [], ban_info: ban } = update;
   switch (event) {
     case "ACCOUNT_RESTRICTION": {
@@ -653,12 +651,6 @@ function accountEventsOf(
           at,
         },
       ];
-    // The business removed the app from its connected apps, which revokes the signup's token.
-    case "PARTNER_APP_UNINSTALLED":
-      return appId !== null &&
-        uninstalledApp.safeParse(update).data?.waba_info.partner_app_id === appId
-        ? [{ kind: "partnerRemoved", reason: event, initiatedBy: null, at }]
-        : null;
     case "ACCOUNT_OFFBOARDED":
       return [{ kind: "accountOffboarded", at }];
     case "ACCOUNT_RECONNECTED":
@@ -666,6 +658,29 @@ function accountEventsOf(
     default:
       return null;
   }
+}
+
+/**
+ * The business removed an app from its connected apps, which revokes the
+ * signup's token: underthing's app (`appId`) reads as `partnerRemoved`, and
+ * another app's, or any with `appId` unset, reaches the product unread.
+ */
+function readUninstall(
+  field: string,
+  value: ChangeValue,
+  out: Read[],
+  at: number,
+  appId: string | null,
+) {
+  const uninstall = readOrRejectElement(field, uninstalledApp, value, out);
+  if (!uninstall) {
+    return;
+  }
+  if (appId === null || uninstall.waba_info.partner_app_id !== appId) {
+    out.push(rejected(field, value, ["event"]));
+    return;
+  }
+  out.push({ kind: "partnerRemoved", reason: "PARTNER_APP_UNINSTALLED", initiatedBy: null, at });
 }
 
 /**
@@ -722,7 +737,11 @@ function readAccountChange(
     }
     case "account_update": {
       const update = readOrRejectElement(field, metaAccountUpdate, value, out);
-      const events = update && accountEventsOf(update, at, appId);
+      if (update?.event === "PARTNER_APP_UNINSTALLED") {
+        readUninstall(field, value, out, at, appId);
+        return;
+      }
+      const events = update && accountEventsOf(update, at);
       if (events) {
         for (const event of events) {
           out.push(event);

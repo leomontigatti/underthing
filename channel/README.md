@@ -58,7 +58,9 @@ answers 500.
   for Business, Token Invalidation). The webhook's `account_update`
   `PARTNER_APP_UNINSTALLED` naming underthing's app (`META_APP_ID`) reads as
   `partnerRemoved` with reason `PARTNER_APP_UNINSTALLED`: the connection fails
-  and drops its token. Another app's uninstall reaches the product unread. An
+  and drops its token. Another app's uninstall reaches the product unread, as
+  does every uninstall while `META_APP_ID` is not set: the webhook still
+  answers 200. An
   account unshared from underthing comes as `PARTNER_REMOVED`. A revocation
   Meta announces by neither shows when Meta refuses the token
   (`tokenRefused`).
