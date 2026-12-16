@@ -91,8 +91,9 @@ export const page: Page = {
     </li>
     <li>
       Notifying the practice's staff, within the app, of new and cancelled
-      appointments. Conversations that need a person stay in the app's inbox,
-      where staff read and answer patients.
+      appointments and of conversations that need a person. Those
+      conversations stay in the app's inbox, where staff read and answer
+      patients.
     </li>
     <li>Storing the clinical records the practice keeps.</li>
     <li>Providing support, keeping the service secure and meeting legal obligations.</li>
@@ -114,9 +115,11 @@ export const page: Page = {
       Cloudflare, which hosts the app.
     </li>
     <li>
-      WhatsApp conversations with patients (staff's replies included) and the
-      schedule data the assistant needs to answer (the patient's first name,
-      their upcoming appointments, the practitioner and the service) are sent to
+      WhatsApp conversations with the practice's number (patients' and those of
+      numbers that match no patient yet, staff's replies included) and the
+      schedule data the assistant needs to answer (for example the patient's
+      first name, their upcoming appointments, the practitioner and the
+      service) are sent to
       Anthropic, in the United States, because its model is the one that reads
       them and drafts the assistant's replies.
     </li>

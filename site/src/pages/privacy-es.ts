@@ -101,9 +101,9 @@ export const page: Page = {
     </li>
     <li>
       Avisar al personal del consultorio, dentro de la aplicación, de turnos
-      nuevos y cancelaciones. Las conversaciones que necesitan a una persona
-      quedan en la bandeja de entrada de la aplicación, desde donde el personal
-      lee y responde a los pacientes.
+      nuevos, cancelaciones y conversaciones que necesitan a una persona. Esas
+      conversaciones quedan en la bandeja de entrada de la aplicación, desde
+      donde el personal lee y responde a los pacientes.
     </li>
     <li>Guardar la historia clínica que registra el consultorio.</li>
     <li>Dar soporte, mantener la seguridad del servicio y cumplir obligaciones legales.</li>
@@ -125,10 +125,11 @@ export const page: Page = {
       guardan en Estados Unidos, en Cloudflare, que aloja la aplicación.
     </li>
     <li>
-      Las conversaciones de WhatsApp con los pacientes (incluidas las respuestas
-      del personal) y los datos de agenda que el asistente necesita para
-      contestar (el nombre de pila del paciente, sus próximos turnos, el
-      profesional y el servicio) se envían a Anthropic, en Estados Unidos,
+      Las conversaciones de WhatsApp con el número del consultorio (las de
+      pacientes y las de números que todavía no corresponden a ningún paciente,
+      incluidas las respuestas del personal) y los datos de agenda que el
+      asistente necesita para contestar (por ejemplo, el nombre de pila del
+      paciente, sus próximos turnos, el profesional y el servicio) se envían a Anthropic, en Estados Unidos,
       porque su modelo es el que los lee y redacta las respuestas del asistente.
     </li>
   </ul>
