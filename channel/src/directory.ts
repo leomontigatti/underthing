@@ -33,6 +33,8 @@ export class WhatsappDirectory extends DurableObject {
       customer_id TEXT NOT NULL,
       phone_number_id TEXT NOT NULL UNIQUE,
       business_account_id TEXT NOT NULL UNIQUE,
+      -- Unused: kept so the release before issue #18, which writes and indexes it, still runs on a rollback.
+      meta_user_id TEXT,
       PRIMARY KEY (product, customer_id)
     )`);
   }
@@ -84,12 +86,12 @@ export class WhatsappDirectory extends DurableObject {
 
   /** The customer whose number this is, or `null`. */
   ownerOfNumber(phoneNumberId: string): Customer | null {
-    return this.#customersWhere("phone_number_id", phoneNumberId)[0] ?? null;
+    return this.#ownerWhere("phone_number_id", phoneNumberId);
   }
 
   /** The customer whose account this is, or `null`. */
   ownerOfAccount(businessAccountId: string): Customer | null {
-    return this.#customersWhere("business_account_id", businessAccountId)[0] ?? null;
+    return this.#ownerWhere("business_account_id", businessAccountId);
   }
 
   #takenByAnother(
@@ -97,19 +99,22 @@ export class WhatsappDirectory extends DurableObject {
     value: string,
     customer: Customer,
   ) {
-    return this.#customersWhere(column, value).some(
-      (owner) => owner.product !== customer.product || owner.customerId !== customer.customerId,
+    const owner = this.#ownerWhere(column, value);
+    return (
+      owner !== null &&
+      (owner.product !== customer.product || owner.customerId !== customer.customerId)
     );
   }
 
-  #customersWhere(column: "phone_number_id" | "business_account_id", value: string) {
-    return this.#sql
+  /** The customer holding `value`: both columns are unique, so one or none. */
+  #ownerWhere(column: "phone_number_id" | "business_account_id", value: string): Customer | null {
+    const row = this.#sql
       .exec<{ product: string; customer_id: string }>(
         `SELECT product, customer_id FROM connected_number WHERE ${column} = ?`,
         value,
       )
-      .toArray()
-      .map((row) => ({ product: row.product, customerId: row.customer_id }));
+      .toArray()[0];
+    return row ? { product: row.product, customerId: row.customer_id } : null;
   }
 }
 

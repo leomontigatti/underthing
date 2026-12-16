@@ -118,7 +118,9 @@ export class WhatsappConnection extends DurableObject {
         connected_at INTEGER NOT NULL,
         -- When the signup that made it began: account events from before it are an earlier connection's.
         signup_began_at INTEGER NOT NULL,
-        access_token TEXT
+        access_token TEXT,
+        -- Unused: kept so the release before issue #18, which writes it, still runs on a rollback.
+        meta_user_id TEXT
       );
       -- Each number's PIN, kept after a disconnect: registering it again needs the same one.
       CREATE TABLE IF NOT EXISTS pin (

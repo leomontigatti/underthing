@@ -68,7 +68,7 @@ async function connected() {
 }
 
 describe("Meta's deauthorize callback", () => {
-  it("leaves the connection of the person who removed the app, whose token still works, and tells no product", async () => {
+  it("leaves a connection made before Meta signed the request, and tells no product", async () => {
     const userId = freshId();
     const customerId = await connected();
 
