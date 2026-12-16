@@ -113,8 +113,11 @@ export const page: Page = {
       Cloudflare, which hosts the app.
     </li>
     <li>
-      Patients' messages are sent to Anthropic, in the United States, because
-      its model is the one that reads them and drafts the assistant's replies.
+      WhatsApp conversations with patients (staff's replies included) and the
+      schedule data the assistant needs to answer (the patient's first name,
+      their upcoming appointments, the practitioner and the service) are sent to
+      Anthropic, in the United States, because its model is the one that reads
+      them and drafts the assistant's replies.
     </li>
   </ul>
   <div class="table-wrap">
@@ -138,8 +141,9 @@ export const page: Page = {
         <tr>
           <td>Anthropic, PBC</td>
           <td>
-            The assistant's AI model (Claude): it reads patients' messages, drafts
-            the replies and checks each one before it is sent.
+            The assistant's AI model (Claude): it reads conversations with
+            patients and the schedule data it needs, drafts the replies and
+            checks each one before it is sent.
           </td>
           <td>United States</td>
         </tr>
@@ -170,7 +174,7 @@ export const page: Page = {
   <h2>7. Security</h2>
   <ul>
     <li>All connections are encrypted (HTTPS).</li>
-    <li>Clinical text is encrypted by the app before it is stored, so it is not readable in the database.</li>
+    <li>Data is stored encrypted on Cloudflare's disks.</li>
     <li>Each practice's data is kept separate from every other practice's.</li>
     <li>
       Only staff the practice authorises have access, with their role's

@@ -124,7 +124,10 @@ export const page: Page = {
       guardan en Estados Unidos, en Cloudflare, que aloja la aplicación.
     </li>
     <li>
-      Los mensajes de los pacientes se envían a Anthropic, en Estados Unidos,
+      Las conversaciones de WhatsApp con los pacientes (incluidas las respuestas
+      del personal) y los datos de agenda que el asistente necesita para
+      contestar (el nombre de pila del paciente, sus próximos turnos, el
+      profesional y el servicio) se envían a Anthropic, en Estados Unidos,
       porque su modelo es el que los lee y redacta las respuestas del asistente.
     </li>
   </ul>
@@ -151,9 +154,9 @@ export const page: Page = {
         <tr>
           <td>Anthropic, PBC</td>
           <td>
-            Modelo de inteligencia artificial (Claude) del asistente: lee los
-            mensajes de los pacientes, redacta las respuestas y revisa cada una
-            antes de enviarla.
+            Modelo de inteligencia artificial (Claude) del asistente: lee las
+            conversaciones con los pacientes y los datos de agenda que necesita,
+            redacta las respuestas y revisa cada una antes de enviarla.
           </td>
           <td>Estados Unidos</td>
         </tr>
@@ -189,10 +192,7 @@ export const page: Page = {
   <h2>7. Seguridad</h2>
   <ul>
     <li>Todas las conexiones van cifradas (HTTPS).</li>
-    <li>
-      El texto clínico se cifra en la aplicación antes de guardarse, así que no
-      queda legible en la base de datos.
-    </li>
+    <li>Los datos se guardan cifrados en los discos de Cloudflare.</li>
     <li>Los datos de cada consultorio están separados de los de los demás.</li>
     <li>
       Solo accede el personal que el consultorio autoriza, con los permisos de su
