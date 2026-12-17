@@ -79,7 +79,7 @@ app is offered to practices beyond the first one.
 ### Develop
 
 ```sh
-pnpm install        # at the root, once (Node 22.19 or later: it runs the build's TypeScript, and Wrangler needs it)
+pnpm install        # at the root, once (the Node in `.nvmrc`; `engines.node` is the floor)
 cd site
 pnpm build          # static site in dist/
 pnpm check          # tsc (types)
