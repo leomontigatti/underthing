@@ -11,7 +11,10 @@ underthing's code, as a pnpm workspace:
 | `contract/` | The types of the channel's contract with each product        | none                 |
 
 Install once at the root with `pnpm install`; run a package's scripts from its
-folder. Node is pinned in `.nvmrc`, pnpm in `packageManager`.
+folder. Node is pinned in `.nvmrc`, pnpm in `packageManager`. Node 25 and later
+ship without Corepack, so on a fresh Node install pnpm comes first: `npm install
+-g corepack`, then `corepack enable`, and pnpm runs the version in
+`packageManager` (or install pnpm itself, <https://pnpm.io/installation>).
 
 ## Checks
 
