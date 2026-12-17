@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.19"
   },
   "scripts": {
     "build": "node src/build.ts",
@@ -14,9 +14,9 @@
     "deploy": "node src/build.ts && html-validate \"dist/**/*.html\" && node scripts/check-todos.mjs && wrangler deploy"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "html-validate": "^11.18.0",
-    "typescript": "^6.0.0",
-    "wrangler": "^4.150.0"
+    "@types/node": "^22.20.8",
+    "html-validate": "^11.29.0",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.173.1"
   }
 }
