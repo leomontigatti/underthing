@@ -106,7 +106,6 @@ describe("signup of a new number", () => {
       "GET /oauth/access_token",
       `GET /${accountId}/phone_numbers`,
       `GET /${phoneNumberId}`,
-      "GET /debug_token",
       `POST /${phoneNumberId}/register`,
       `POST /${accountId}/subscribed_apps`,
     ]);
@@ -751,7 +750,6 @@ describe("what the reviews found", () => {
       customerId: `old-${customerId}`,
       phoneNumberId,
       businessAccountId: accountId,
-      metaUserId: null,
     });
 
     const stub = connectionOf(env, { product: "fake", customerId });

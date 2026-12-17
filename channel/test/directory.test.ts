@@ -10,7 +10,7 @@ function entry(
   phoneNumberId: string,
   businessAccountId: string,
 ) {
-  return { product, customerId, phoneNumberId, businessAccountId, metaUserId: null };
+  return { product, customerId, phoneNumberId, businessAccountId };
 }
 
 describe("the directory", () => {

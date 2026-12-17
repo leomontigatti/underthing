@@ -120,9 +120,8 @@ export interface MessageStatus {
  * never reaches the product: from 1.1 the channel drops an account event
  * whose `at` falls in a second before the one in which the current
  * connection's signup began. From 1.1 the channel sets `at` on
- * every one of these events, outside a webhook call too (a `partnerRemoved`
- * from Meta's deauthorize callback carries the callback's time). Without `at`
- * (a channel before 1.1) a product applies events in the order they arrive.
+ * every one of these events. Without `at` (a channel before 1.1) a product
+ * applies events in the order they arrive.
  */
 export interface EventTime {
   /** Unix milliseconds. */

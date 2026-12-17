@@ -45,25 +45,21 @@ answers 500.
   `PRODUCT_<NAME>`.
 - **A rejected element's key** is the SHA-256, in hex, of
   `JSON.stringify([field, element])`.
-- **Deauthorize** names a Meta user; each connection keeps the user
-  `debug_token` gave for its signup's token, and the callback fails those
-  connections made before Meta signed the request. Meta's documentation does
-  not say whether removing a Facebook Login for Business integration calls it,
-  nor whether its `user_id` is `debug_token`'s: check both with a test business
-  before relying on it. On 2026-12-11 a removal from a person's Integraciones
-  comerciales called it with a user id no signup had stored, and left the
-  token working (issue #18).
 - **A business removes the app**: Meta revokes the signup's token when the
   business removes the app from its portfolio's connected apps (Facebook Login
-  for Business, Token Invalidation). The webhook's `account_update`
-  `PARTNER_APP_UNINSTALLED` naming underthing's app (`META_APP_ID`) reads as
-  `partnerRemoved` with reason `PARTNER_APP_UNINSTALLED`: the connection fails
-  and drops its token. Another app's uninstall reaches the product unread, as
-  does every uninstall while `META_APP_ID` is not set, like any event the
-  channel does not read. An
+  for Business, Token Invalidation), and tells the webhook with
+  `account_update` `PARTNER_APP_UNINSTALLED`. Naming underthing's app
+  (`META_APP_ID`), it reads as `partnerRemoved` with reason
+  `PARTNER_APP_UNINSTALLED`: the connection fails and drops its token. Another
+  app's uninstall reaches the product unread, as does every uninstall while
+  `META_APP_ID` is not set, like any event the channel does not read. An
   account unshared from underthing comes as `PARTNER_REMOVED`. A revocation
   Meta announces by neither shows when Meta refuses the token
-  (`tokenRefused`).
+  (`tokenRefused`). Tested on 2026-12-16 (issue #18).
+- **Deauthorize changes nothing**: Meta calls it when a person removes the app
+  from their own Facebook settings (Business Integrations), which leaves the
+  signup's token working; the business-level removal above does not call it
+  (issue #18). The callback checks Meta's signature and answers 200.
 - **Delivery size**: a history chunk's delivery is about twice Meta's JSON
   (each message keeps its `payload`). 40,000 messages (16.5 MB from Meta) fit
   RPC's 32 MiB; 80,000 do not, and the call would answer 500 until Meta gives
@@ -72,8 +68,7 @@ answers 500.
   `at` is its webhook entry's `time`; an entry without one takes the call's
   time, never older than Meta's. Such an event is never dropped as an
   earlier connection's, so a repeated old call without `time` could still
-  reach a new connection: Meta's entries carry `time`. Deauthorize's
-  `partnerRemoved` takes the signed request's `issued_at`.
+  reach a new connection: Meta's entries carry `time`.
 - **An earlier connection's events**: each connection keeps when its signup
   began (`signup_began_at`, stamped before Meta is first called and stored
   only when the signup succeeds). The webhook drops, before delivery and

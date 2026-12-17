@@ -29,8 +29,7 @@ import { secretOf } from "./secrets.ts";
 // customer, named by both. It holds the connection's sealed token and PIN, its
 // mode, state, failure and `connectedAt`, makes every Graph API call made with
 // its token, and delivers the events that come outside a webhook call
-// (`tokenRefused`, and a removal Meta's deauthorize callback tells of),
-// retrying them from its alarm, as it retries a coexistence sync Meta did not
+// (`tokenRefused`), retrying them from its alarm, as it retries a coexistence sync Meta did not
 // take. Why an object per connection: a signup awaits Meta between its check
 // and its write, so its changes are serialized in one place; its token is
 // opened once and kept in memory; its own alarm retries its own deliveries; and
@@ -70,7 +69,6 @@ interface ConnectionRow {
   connected_at: number;
   signup_began_at: number;
   access_token: string | null;
-  meta_user_id: string | null;
   [column: string]: SqlStorageValue;
 }
 
@@ -121,6 +119,7 @@ export class WhatsappConnection extends DurableObject {
         -- When the signup that made it began: account events from before it are an earlier connection's.
         signup_began_at INTEGER NOT NULL,
         access_token TEXT,
+        -- Unused: kept so the release before issue #18, which writes it, still runs on a rollback.
         meta_user_id TEXT
       );
       -- Each number's PIN, kept after a disconnect: registering it again needs the same one.
@@ -241,13 +240,12 @@ export class WhatsappConnection extends DurableObject {
     if (!onboarded.ok) {
       return onboarded;
     }
-    const { token, phoneNumberId, metaUserId } = onboarded;
+    const { token, phoneNumberId } = onboarded;
     const previous = this.#row();
     const claimed = await directory.claim({
       ...customer,
       phoneNumberId,
       businessAccountId,
-      metaUserId,
     });
     if (!claimed.ok) {
       return claimed;
@@ -279,7 +277,7 @@ export class WhatsappConnection extends DurableObject {
     return { ok: true, connection: this.#shown(row) };
   }
 
-  /** Meta's side of signup before anything is stored: the token, its number, the number's limit and the token's user. */
+  /** Meta's side of signup before anything is stored: the token, its number and the number's limit. */
   async #onboard(appId: string, appSecret: string, finish: SignupFinish) {
     const exchanged = await graphApi.exchangeCode(appId, appSecret, finish.code);
     if (!exchanged.ok) {
@@ -295,18 +293,12 @@ export class WhatsappConnection extends DurableObject {
     if (!limit.ok) {
       return limit;
     }
-    const metaUserId = await graphApi.tokenUser(appId, appSecret, token).catch(() => null);
-    if (metaUserId === null) {
-      // Meta's deauthorize callback will not find this connection: its removal arrives by webhook only.
-      log.warn("connection", "Meta did not say whose token the signup gave", { phoneNumberId });
-    }
     return {
       ok: true as const,
       token,
       phoneNumberId,
       displayNumber,
       messagingLimit: limit.body,
-      metaUserId,
     };
   }
 
@@ -340,7 +332,6 @@ export class WhatsappConnection extends DurableObject {
       phoneNumberId: string;
       displayNumber: string;
       messagingLimit: string | null;
-      metaUserId: string | null;
     },
     sealedToken: string,
     signupBeganAt: number,
@@ -356,9 +347,8 @@ export class WhatsappConnection extends DurableObject {
       );
       this.#sql.exec(
         `INSERT INTO connection (id, mode, phone_number_id, business_account_id, display_number,
-           messaging_limit, state, failure_reason, connected_at, signup_began_at, access_token,
-           meta_user_id)
-         VALUES (1, ?, ?, ?, ?, ?, 'connected', NULL, ?, ?, ?, ?)`,
+           messaging_limit, state, failure_reason, connected_at, signup_began_at, access_token)
+         VALUES (1, ?, ?, ?, ?, ?, 'connected', NULL, ?, ?, ?)`,
         finish.mode,
         number.phoneNumberId,
         finish.businessAccountId,
@@ -367,7 +357,6 @@ export class WhatsappConnection extends DurableObject {
         connectedAt,
         signupBeganAt,
         sealedToken,
-        number.metaUserId,
       );
       if (finish.mode === "coexistence") {
         // Kept with the connection, so a restart before Meta takes them still asks.
@@ -395,7 +384,6 @@ export class WhatsappConnection extends DurableObject {
             ...customer,
             phoneNumberId: previous.phone_number_id,
             businessAccountId: previous.business_account_id,
-            metaUserId: previous.meta_user_id,
           })
         : (await directory.release(customer), { ok: true as const });
       if (!restored.ok) {
@@ -562,36 +550,6 @@ export class WhatsappConnection extends DurableObject {
           break;
       }
     }
-  }
-
-  /**
-   * Meta's deauthorize callback: the business removed underthing's app. The
-   * connection fails, its token is dropped, and the product is told, from the
-   * outbox, since no webhook call carries it.
-   */
-  removedByDeauthorize(customer: Customer, metaUserId: string, issuedAt: number): Promise<void> {
-    this.#bind(customer);
-    return this.#oneAtATime(async () => {
-      const row = this.#row();
-      const ours =
-        row !== null &&
-        row.meta_user_id === metaUserId &&
-        // Meta signs in whole seconds: a connection made in the second it signed is kept.
-        issuedAt > row.connected_at;
-      if (!ours || row.access_token === null) {
-        // Told already: the alarm is set again, in case setting it failed the first time.
-        await this.#scheduleAlarm();
-        return;
-      }
-      // Failing and keeping the event happen together: no await between them.
-      this.#fail(null);
-      await this.#enqueue({
-        kind: "partnerRemoved",
-        reason: null,
-        initiatedBy: "USER",
-        at: issuedAt,
-      });
-    });
   }
 
   /** The connection can no longer send: Meta's words, or `null` when there are none. */
