@@ -48,8 +48,8 @@ rewording the line to dodge the rule.
   (or all uppercase), CUIT `20-34880219-5`. Never reordered ("Leo Monti
   Gatti") or otherwise varied: Meta business verification compares it with the
   documents. Never use "Rubens" (a customer's brand) on the site.
-- **The contract** (`contract/`) binds every product that uses the channel,
-  such as mirana: within a version only add (`contract/README.md`).
+- **Nothing personal goes on the site without the owner's say-so**: a fact
+  `site/src/site.ts` has not settled yet is a TODO there, and ask.
 - **No deploy without a go-ahead in the thread**: `wrangler deploy`, a
   Worker's secret or route, DNS records, custom domains, Cloudflare Email
   Routing, a Meta app setting. Each needs its own go-ahead; the channel's
