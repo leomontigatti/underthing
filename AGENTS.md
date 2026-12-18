@@ -59,7 +59,16 @@ rewording the line to dodge the rule.
   order is in README.md § The channel. Before any DNS or domain change, read
   `~/.t3/projects/infra/README.md` and `AGENTS.md`. Never touch
   `panel.underthing.dev` (DNS only, points at the Coolify server).
-- Pushing a branch and opening a PR are fine; merging to `main` is the owner's.
+- Pushing a branch and opening a PR are fine; merging to `main` is the owner's,
+  except under the grant below.
+- **Merging, standing permission from the owner**: you may merge a PR you
+  opened without asking when it changes only files under `docs/`, or is the
+  weekly dependency update PR that
+  [dependency-updates.md](docs/dependency-updates.md) describes, once every
+  check passed, the review left no open finding or **ask**, and the branch
+  merges clean (`gh pr merge <n> --squash --match-head-commit <head sha>`).
+  This grant is the ask the `babysit-pr` skill and `THREADS.md` wait for.
+  Every other PR's merge stays the owner's.
 - The Spanish page (Argentina, `vos`) is the original; change its English
   copy in the same commit, and bump `LAST_UPDATED` in `site/src/site.ts` when
   a policy changes.
