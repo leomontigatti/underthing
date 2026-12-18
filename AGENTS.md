@@ -27,6 +27,9 @@ not a secret is allowlisted in `.gitleaks.toml` with a comment, never by
 rewording the line to dodge the rule. A lint rule is turned off for one line
 only, with `// oxlint-disable-next-line <rule> -- <why>`, never by file.
 
+- **Implementing** (a feature, a fix, any code change): use the `implement`
+  skill before editing. Investigating before editing, and the thread's branch
+  and worktree: the `implement` skill's `THREADS.md`.
 - Validate any change with `pnpm check` at the root (lint, format, types), then
   the package's own commands below.
 - A PR title is a conventional commit with an English subject (squash-merged
