@@ -65,7 +65,7 @@ Adapted from mirana's `docs/agents/dependency-updates.md`.
    of <date>`, written by the `pr` skill: what moved (from, to), what was held
    back, the audit's findings and the majors waiting. When nothing moved, no
    PR: the thread's last message carries the audit and the majors. The thread
-   sees the PR through CI and review; merging it is the owner's (AGENTS.md).
+   sees the PR through CI and review, and merges it under AGENTS.md's grant.
 
 ## What stays by hand
 
