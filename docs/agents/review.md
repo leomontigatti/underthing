@@ -8,8 +8,9 @@ fails a PR whose `## Review` record is short of its tier.
 
 A changed path matching a `full` line sends the whole PR to the full tier:
 standards, spec, and correctness from both model families. A diff made only of
-`quiet` paths (and the shared defaults: Markdown, `docs/`, `.agents/`,
-`.claude/`, `.codex/`) needs only the readback.
+`quiet` paths (and the shared defaults, `QUIET_DEFAULT` in
+leomontigatti/agent-workflow's `skills/implement/scripts/review.py`) needs only
+the readback.
 
 ```review-paths
 full tokens and secrets: ^channel/src/(secrets|cipher|connection|graph-api|deauthorize|webhook|env)\.ts$
@@ -29,7 +30,9 @@ quiet: ^assets/
 
 A `pull_request` workflow runs from the PR's own commit, so a PR can change the
 gate that judges it: the gates read their scripts and these paths from `main`,
-and a change to the checks or to which tests run takes the full tier.
+and a change to a CI gate takes the full tier. So does a change to which tests
+run, a `test` script in a `package.json`, but no path above catches it: raise
+that review to the full tier yourself.
 
 ## Always ask
 
