@@ -30,8 +30,9 @@ quiet: ^assets/
 
 A `pull_request` workflow runs from the PR's own commit, so a PR can change the
 gate that judges it: the gates read their scripts and these paths from `main`,
-and a change to a CI gate or to which tests run (a `test` script in any
-`package.json`) takes the full tier.
+and a change to a CI gate takes the full tier. So does a change to which tests
+run, a `test` script in a `package.json`, but no path above catches it: raise
+that review to the full tier yourself.
 
 ## Always ask
 
