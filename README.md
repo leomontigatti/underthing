@@ -208,10 +208,11 @@ and codes only, never content).
 
 ### The move off mirana's Worker
 
-Steps 1 to 4 are done: the channel was first deployed on 2026-12-16.
+Steps 1 to 5 and 7 are done: the channel was first deployed on 2026-12-16,
+Meta's webhook and deauthorize callbacks point at it, and the old Worker
+`underthing` is deleted. Step 6 waits for a spare WhatsApp Business number.
 The two Workers bind each other, so the order matters (mirana's ADR-0019 §
-Consequences). Until step 7, the old Worker `underthing` at
-app.underthing.dev may still be Meta's webhook callback.
+Consequences).
 
 The channel's directory starts empty: a number reaches a product only once
 it connects through the channel's signup. That is safe while no customer is
