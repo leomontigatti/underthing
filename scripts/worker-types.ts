@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 // Run from the package's folder: `pnpm types:generate` writes the file, and
 // `pnpm check:worker-types` (`--check`) fails when it is stale.
 
-export const TYPES_FILE = "worker-configuration.d.ts";
+const TYPES_FILE = "worker-configuration.d.ts";
 const GENERATED = ".cloudflare/types/index.d.ts";
 const RUNTIME_MARKER = "// Runtime types generated";
 

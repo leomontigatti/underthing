@@ -105,9 +105,15 @@ in the thread.
 
 1. `pnpm exec cf auth login` (once per machine; `cf` keeps its own credentials).
 2. Record the live version's id: `pnpm exec cf workers deployments list --worker underthing-site`.
-3. `pnpm run deploy` in `site/`: builds, validates the HTML, refuses to continue while a TODO marker is left,
+3. Check first: `pnpm build`, then `pnpm exec cf deploy ./dist --dry-run` in
+   `site/` writes what it would upload to
+   `.cloudflare/output/v1/workers/default/worker.config.json`. It sends
+   nothing and does not compare with the live Worker, so compare that file by
+   eye with the dashboard's **Settings → Domains & Routes**: the domain
+   `underthing.dev`, workers.dev and Preview URLs both on, and no bindings.
+4. `pnpm run deploy` in `site/`: builds, validates the HTML, refuses to continue while a TODO marker is left,
    then `cf deploy ./dist`, which uploads `dist/` as an assets-only Worker.
-4. Check the pages load over HTTPS. If they do not, serve the recorded version
+5. Check the pages load over HTTPS. If they do not, serve the recorded version
    again (§ The channel's rollback, with `--worker underthing-site`).
 
 The zone also holds `panel.underthing.dev` (DNS only, pointing at the Coolify
@@ -163,8 +169,13 @@ deploys it. Sign in once per machine with `pnpm exec cf auth login`.
      which the deploy requires, and `META_APP_ID` and
      `WHATSAPP_SIGNUP_CONFIG_ID`, without which the signup is off.
    - `pnpm exec cf deploy --dry-run` builds and checks the upload without
-     sending it: the bindings, and no Durable Object class added or removed.
-     It cannot show what Cloudflare does with the objects.
+     sending it, and prints the bindings: `DIRECTORY`, `CONNECTIONS` and
+     `PRODUCT_MIRANA` (`mirana#ChannelProduct`). It does not compare with
+     the live Worker, nor show what Cloudflare does with the objects:
+     compare `.cloudflare/output/v1/workers/default/worker.config.json` by
+     eye with the dashboard's **Settings**: the same bindings, the domain
+     `channel.underthing.dev`, workers.dev and Preview URLs off, and the two
+     classes under `exports`, none added or removed.
    - Every product the channel binds runs the contract version the channel
      implements (`contract/README.md` § Changes).
 2. **Record the live version's id**:
@@ -223,10 +234,10 @@ again through the channel before Meta's callback moves.
    secrets (§ Deploy).
 3. Deploy the channel with its secrets in the same step, so no Worker runs
    without them: `env -u META_APP_SECRET -u WHATSAPP_VERIFY_TOKEN -u
-   CHANNEL_ENCRYPTION_KEY pnpm exec cf deploy --secrets-file <file>` in
-   `channel/`. It uploads only the names the deploy declares, the first
-   three; set `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID` right after,
-   one at a time (§ Deploy). The deploy binds `mirana`, and attaches
+   CHANNEL_ENCRYPTION_KEY -u META_APP_ID -u WHATSAPP_SIGNUP_CONFIG_ID pnpm exec
+   cf deploy --secrets-file <file>` in
+   `channel/`. Then `cf workers secrets list` shows all five; one missing is
+   set on its own (§ Deploy). The deploy binds `mirana`, and attaches
    `channel.underthing.dev` as its custom domain, which creates its DNS
    record: read `~/.t3/projects/infra/README.md` and `AGENTS.md` first.
    Delete the file afterwards.

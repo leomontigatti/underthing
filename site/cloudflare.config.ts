@@ -11,7 +11,9 @@ export default defineConfig({
     compatibilityDate: "2026-11-01",
     assets: { htmlHandling: "auto-trailing-slash", notFoundHandling: "404-page" },
     domains: ["underthing.dev"],
-    // A custom domain turns workers.dev off unless it is set; the site keeps it.
+    // A custom domain turns workers.dev off unless it is set; the site keeps it,
+    // and its Preview URLs, as they are live.
     workersDev: true,
+    previewUrls: true,
   },
 });
