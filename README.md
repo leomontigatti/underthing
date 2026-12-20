@@ -236,7 +236,8 @@ again through the channel before Meta's callback moves.
    without them: `env -u META_APP_SECRET -u WHATSAPP_VERIFY_TOKEN -u
    CHANNEL_ENCRYPTION_KEY -u META_APP_ID -u WHATSAPP_SIGNUP_CONFIG_ID pnpm exec
    cf deploy --secrets-file <file>` in
-   `channel/`. Then `cf workers secrets list` shows all five; one missing is
+   `channel/`. Then
+   `pnpm exec cf workers secrets list --worker underthing-channel` shows all five; one missing is
    set on its own (§ Deploy). The deploy binds `mirana`, and attaches
    `channel.underthing.dev` as its custom domain, which creates its DNS
    record: read `~/.t3/projects/infra/README.md` and `AGENTS.md` first.
