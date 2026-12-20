@@ -15,7 +15,7 @@ pnpm add "github:leomontigatti/underthing#contract-v1.1&path:/contract"
 ```
 
 A product's Worker exports a `WorkerEntrypoint` named `ChannelProduct`, which
-underthing's `wrangler.jsonc` binds as `PRODUCT_<NAME>`; the product binds the
+underthing's `cloudflare.config.ts` binds as `PRODUCT_<NAME>`; the product binds the
 channel's `WhatsappChannel` entrypoint with `props`
 `{ "product": "<name>", "contractVersion": 1 }`.
 

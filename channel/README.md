@@ -26,12 +26,13 @@ The contract it keeps with each product is in [`../contract`](../contract).
 ```sh
 pnpm test    # Vitest in workerd (Cloudflare's Vitest integration)
 pnpm check   # generated runtime types up to date, then tsc
-pnpm types:generate   # after a wrangler.jsonc or wrangler change
+pnpm types:generate   # after a cloudflare.config.ts or cf change
 ```
 
-`pnpm dev` reads the secrets from `channel/.dev.vars` (ignored by git), one
-`NAME=value` per line, the names in `wrangler.jsonc`: without them the webhook
-answers 500.
+`pnpm dev` (`cf dev`, the Vite plugin's dev server) reads the secrets from
+`channel/.dev.vars` (ignored by git), one `NAME=value` per line, the names
+`cloudflare.config.ts` declares in the `development` mode: without them the
+webhook answers 500.
 
 ## Decisions
 
@@ -41,7 +42,7 @@ answers 500.
   and kept in memory; each object's alarm retries its own deliveries; and no
   customer's failure or load reaches another's.
 - **The product's entrypoint is `ChannelProduct`**: each product's Worker
-  exports a `WorkerEntrypoint` of that name, which `wrangler.jsonc` binds as
+  exports a `WorkerEntrypoint` of that name, which `cloudflare.config.ts` binds as
   `PRODUCT_<NAME>`.
 - **A rejected element's key** is the SHA-256, in hex, of
   `JSON.stringify([field, element])`.

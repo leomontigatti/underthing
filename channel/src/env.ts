@@ -2,7 +2,8 @@ import type { WhatsappConnection } from "./connection.ts";
 import type { WhatsappDirectory } from "./directory.ts";
 import type { ProductBinding } from "./products.ts";
 
-// The Worker's bindings (`wrangler.jsonc`). Each product's binding is
+// The Worker's bindings (`cloudflare.config.ts`), typed by hand: the `Env`
+// `cf workers types` infers is left out (`scripts/worker-types.ts`). Each product's binding is
 // `PRODUCT_<NAME>`, read by name in `products.ts`.
 declare global {
   namespace Cloudflare {

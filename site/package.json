@@ -10,13 +10,14 @@
     "check": "tsc --noEmit",
     "check:todos": "node scripts/check-todos.mjs",
     "check:html": "html-validate \"dist/**/*.html\"",
-    "preview": "node src/build.ts && wrangler dev",
-    "deploy": "node src/build.ts && html-validate \"dist/**/*.html\" && node scripts/check-todos.mjs && wrangler deploy"
+    "preview": "node src/build.ts && node scripts/preview.ts",
+    "deploy": "node src/build.ts && html-validate \"dist/**/*.html\" && node scripts/check-todos.mjs && cf deploy ./dist"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "cf": "1.1.0",
     "html-validate": "^11.29.0",
-    "typescript": "^7.0.2",
-    "wrangler": "^4.173.1"
+    "miniflare": "5.20261210.1",
+    "typescript": "^7.0.2"
   }
 }

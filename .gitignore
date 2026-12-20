@@ -1,5 +1,7 @@
 node_modules/
 dist/
+.cloudflare/
+# local state from before cf, in worktrees that still hold it
 .wrangler/
 .dev.vars*
 .env*

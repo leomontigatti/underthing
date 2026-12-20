@@ -69,7 +69,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Advisories in what the Workers ship: production dependencies only, high
-      # and critical. Tooling (wrangler, vitest) runs on a developer's machine
+      # and critical. Tooling (cf, vitest) runs on a developer's machine
       # and in CI, and moves with the dependency updates. The production tree is
       # a few packages, so the whole of it is audited, not only this PR's change.
       - run: pnpm audit --prod --audit-level high

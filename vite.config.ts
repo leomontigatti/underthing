@@ -136,6 +136,7 @@ const fetchProperties = ["globalThis", "self"].map((object) => ({
 const generated = [
   "pnpm-lock.yaml",
   "**/dist/**",
+  "**/.cloudflare/**",
   "**/.wrangler/**",
   "channel/worker-configuration.d.ts",
 ];

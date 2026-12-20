@@ -10,7 +10,9 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       main: "./test/worker.ts",
-      wrangler: { configPath: "./wrangler.jsonc" },
+      // The Worker as cloudflare.config.ts declares it, in its `test` mode, which
+      // declares no secret: the made-up ones are bound here.
+      config: true,
       miniflare: {
         bindings: {
           ...secretValues,
