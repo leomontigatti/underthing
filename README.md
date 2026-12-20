@@ -4,11 +4,11 @@
 
 underthing's code, as a pnpm workspace:
 
-| Folder      | What                                                         | Worker               |
-| ----------- | ------------------------------------------------------------ | -------------------- |
-| `site/`     | The website at <https://underthing.dev>                      | `underthing-site`    |
-| `channel/`  | The WhatsApp channel service products use (not deployed yet) | `underthing-channel` |
-| `contract/` | The types of the channel's contract with each product        | none                 |
+| Folder      | What                                                  | Worker               |
+| ----------- | ----------------------------------------------------- | -------------------- |
+| `site/`     | The website at <https://underthing.dev>               | `underthing-site`    |
+| `channel/`  | The WhatsApp channel service products use             | `underthing-channel` |
+| `contract/` | The types of the channel's contract with each product | none                 |
 
 Install once at the root with `pnpm install`; run a package's scripts from its
 folder, or from the root with `pnpm --filter <package> <script>`. Node is pinned
@@ -89,8 +89,8 @@ pnpm build          # static site in dist/
 pnpm check          # tsc (types)
 pnpm check:html     # validate dist/**/*.html (run after build)
 pnpm check:todos    # fail if the build still shows a TODO marker
-pnpm preview        # build, then serve dist/ through the Worker (wrangler dev, local)
-                    # http://localhost:8787
+pnpm preview        # build, then serve dist/ from the Workers runtime (local,
+                    # scripts/preview.ts): http://localhost:8787
 ```
 
 Missing facts (contact email, AI provider...) render as yellow `TODO` markers
@@ -99,13 +99,22 @@ on the page, and `check:todos` lists them.
 ### Deploy
 
 Live at <https://underthing.dev>: Worker `underthing-site`, with
-`underthing.dev` attached as its custom domain in `site/wrangler.jsonc`. Every
-deploy needs the owner's go-ahead in the thread.
+`underthing.dev` attached as its custom domain in `site/cloudflare.config.ts`,
+which also sets how `dist/` is served. Every deploy needs the owner's go-ahead
+in the thread.
 
-1. `pnpm exec wrangler login` (once per machine).
-2. `pnpm run deploy` in `site/`: builds, validates the HTML, refuses to continue while a TODO marker is left,
-   then `wrangler deploy`.
-3. Check the pages load over HTTPS.
+1. `pnpm exec cf auth login` (once per machine; `cf` keeps its own credentials).
+2. Record the live version's id: `pnpm exec cf workers deployments list --worker underthing-site`.
+3. Check first: `pnpm build`, then `pnpm exec cf deploy ./dist --dry-run` in
+   `site/` writes what it would upload to
+   `.cloudflare/output/v1/workers/default/worker.config.json`. It sends
+   nothing and does not compare with the live Worker, so compare that file by
+   eye with the dashboard's **Settings → Domains & Routes**: the domain
+   `underthing.dev`, workers.dev and Preview URLs both on, and no bindings.
+4. `pnpm run deploy` in `site/`: builds, validates the HTML, refuses to continue while a TODO marker is left,
+   then `cf deploy ./dist`, which uploads `dist/` as an assets-only Worker.
+5. Check the pages load over HTTPS. If they do not, serve the recorded version
+   again (§ The channel's rollback, with `--worker underthing-site`).
 
 The zone also holds `panel.underthing.dev` (DNS only, pointing at the Coolify
 server): never touch that record. Before any DNS or domain change, read
@@ -139,15 +148,70 @@ what each file does is in [`channel/README.md`](channel/README.md).
 cd channel
 pnpm check   # generated runtime types up to date, then tsc
 pnpm test    # Vitest in workerd
-pnpm types:generate   # after a wrangler.jsonc or wrangler change
+pnpm types:generate   # after a cloudflare.config.ts or cf change
 ```
 
-### Deploy (not done yet; each step needs the owner's go-ahead)
+### Deploy (each step needs the owner's go-ahead)
 
-Worker `underthing-channel` at `channel.underthing.dev` (`channel/wrangler.jsonc`).
+Worker `underthing-channel` at `channel.underthing.dev`, configured in
+`channel/cloudflare.config.ts`; the repo's own `cf`, run as `pnpm exec cf`
+in `channel/`, builds it with the Vite plugin (`channel/vite.config.ts`) and
+deploys it. Sign in once per machine with `pnpm exec cf auth login`.
+
+1. **Check first**, in this order, and stop on any mismatch:
+   - `pnpm exec cf durable-objects namespaces list --per-page 1000` shows
+     `WhatsappDirectory` and `WhatsappConnection` as `underthing-channel`'s
+     only namespaces, each with `use_sqlite: true`: what `exports` declares,
+     and what keeps their objects. Note each id. This comes first: setting a
+     secret below deploys a version.
+   - `pnpm exec cf workers secrets list --worker underthing-channel` lists
+     `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` and `CHANNEL_ENCRYPTION_KEY`,
+     which the deploy requires, and `META_APP_ID` and
+     `WHATSAPP_SIGNUP_CONFIG_ID`, without which the signup is off.
+   - `pnpm exec cf deploy --dry-run` builds and checks the upload without
+     sending it, and prints the bindings: `DIRECTORY`, `CONNECTIONS` and
+     `PRODUCT_MIRANA` (`mirana#ChannelProduct`). It does not compare with
+     the live Worker, nor show what Cloudflare does with the objects:
+     compare `.cloudflare/output/v1/workers/default/worker.config.json` by
+     eye with the dashboard's **Settings**: the same bindings, the domain
+     `channel.underthing.dev`, workers.dev and Preview URLs off, and the two
+     classes under `exports`, none added or removed.
+   - Every product the channel binds runs the contract version the channel
+     implements (`contract/README.md` § Changes).
+2. **Record the live version's id**:
+   `pnpm exec cf workers deployments list --worker underthing-channel`.
+3. **Deploy**: `pnpm exec cf deploy`. Afterwards each namespace keeps the id
+   noted in step 1. A different id means the objects were not carried over:
+   stop, deploy nothing more, and take it to the owner; a rollback serves old
+   code but does not bring a namespace back. A class created, deleted or
+   renamed in `exports` is a one-way door for the same reason.
+4. **Check it**: Meta's webhook handshake at
+   `https://channel.underthing.dev/whatsapp/webhook` still answers, and a
+   product's inbox still receives a message.
+
+**Rollback**: `pnpm exec cf workers deployments create --worker
+underthing-channel --strategy percentage --versions
+'[{"version_id":"<recorded>","percentage":100}]'` serves the recorded
+version again; the dashboard's **Deployments** offers the same. `cf` has no
+`rollback` command. A version from before a secret changed carries the old
+value, and `cf` refuses it unless given `--bypass-deployment-checks`.
+
+**Secrets** are the Worker's own: a change to one is
+`pnpm exec cf workers secrets update <NAME> --worker underthing-channel --type secret_text`,
+with the value on standard input, never as `--text` on the command line,
+where the shell's history keeps it; it deploys a new version. A secret set
+on the Worker stays across deploys whether `cloudflare.config.ts` declares it
+or not. Never replace `CHANNEL_ENCRYPTION_KEY` once a number is connected: the
+tokens it sealed would no longer open. **Logs**:
+`pnpm exec cf observability tail --worker underthing-channel` (ids, counts
+and codes only, never content).
+
+### The move off mirana's Worker
+
+Steps 1 to 4 are done: the channel was first deployed on 2026-12-16.
 The two Workers bind each other, so the order matters (mirana's ADR-0019 §
-Consequences). mirana still runs as the Worker `underthing` at
-app.underthing.dev, which is Meta's webhook callback today.
+Consequences). Until step 7, the old Worker `underthing` at
+app.underthing.dev may still be Meta's webhook callback.
 
 The channel's directory starts empty: a number reaches a product only once
 it connects through the channel's signup. That is safe while no customer is
@@ -162,17 +226,19 @@ again through the channel before Meta's callback moves.
    channel binds, before each deploy of the channel.
 2. Write the channel's secrets to a JSON file outside the repository,
    `{ "NAME": "value", … }` (JSON, not a dotenv file, which expands any `$`
-   in a value), with the names in `channel/wrangler.jsonc` and none of them
-   exported in the shell, whose value would win:
+   in a value), with the names in `channel/cloudflare.config.ts` and none of
+   them exported in the shell, whose value would win:
    `META_APP_SECRET` (the Meta app's secret), `WHATSAPP_VERIFY_TOKEN`
    (`openssl rand -hex 32`), `CHANNEL_ENCRYPTION_KEY` (`openssl rand -base64 32`),
    `META_APP_ID` and `WHATSAPP_SIGNUP_CONFIG_ID`. They are the Worker's own
-   secrets; a later change to one is `pnpm exec wrangler secret put <NAME>`
-   in `channel/`. Never replace `CHANNEL_ENCRYPTION_KEY` once a number is
-   connected: the tokens it sealed would no longer open.
+   secrets (§ Deploy).
 3. Deploy the channel with its secrets in the same step, so no Worker runs
-   without them: `pnpm exec wrangler deploy --secrets-file <file>` in
-   `channel/`. The deploy binds `mirana`, and attaches
+   without them: `env -u META_APP_SECRET -u WHATSAPP_VERIFY_TOKEN -u
+   CHANNEL_ENCRYPTION_KEY -u META_APP_ID -u WHATSAPP_SIGNUP_CONFIG_ID pnpm exec
+   cf deploy --secrets-file <file>` in
+   `channel/`. Then
+   `pnpm exec cf workers secrets list --worker underthing-channel` shows all five; one missing is
+   set on its own (§ Deploy). The deploy binds `mirana`, and attaches
    `channel.underthing.dev` as its custom domain, which creates its DNS
    record: read `~/.t3/projects/infra/README.md` and `AGENTS.md` first.
    Delete the file afterwards.

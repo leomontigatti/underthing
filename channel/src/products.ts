@@ -5,7 +5,7 @@ import type { Customer } from "./directory.ts";
 import { log } from "./log.ts";
 
 // The products the channel serves, each a Worker bound to this one as
-// `PRODUCT_<NAME>` (`wrangler.jsonc`), whose `ChannelProduct` entrypoint
+// `PRODUCT_<NAME>` (`cloudflare.config.ts`), whose `ChannelProduct` entrypoint
 // takes each customer's events (mirana's ADR-0019 § Synchronous delivery).
 
 /** A product's binding: an RPC stub of its entrypoint. */

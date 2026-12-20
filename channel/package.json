@@ -3,20 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "cf dev",
     "check": "pnpm check:worker-types && tsc --noEmit",
     "test": "vitest --run",
-    "types:generate": "rm -f worker-configuration.d.ts && wrangler types --include-env=false",
-    "check:worker-types": "mkdir -p node_modules/.cache && rm -f node_modules/.cache/worker-configuration.d.ts && wrangler types --include-env=false node_modules/.cache/worker-configuration.d.ts > /dev/null && cmp -s worker-configuration.d.ts node_modules/.cache/worker-configuration.d.ts || { echo 'worker-configuration.d.ts is not what pnpm types:generate writes: run it and commit the result' >&2; exit 1; }"
+    "types:generate": "node ../scripts/worker-types.ts",
+    "check:worker-types": "node ../scripts/worker-types.ts --check"
   },
   "dependencies": {
     "@underthing/contract": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/vite-plugin": "2.1.1",
+    "@cloudflare/vitest-plugin": "1.12.1",
+    "cf": "1.1.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "vite": "8.4.3",
+    "vitest": "^5.1.2"
   }
 }

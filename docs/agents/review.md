@@ -15,7 +15,7 @@ the readback.
 ```review-paths
 full tokens and secrets: ^channel/src/(secrets|cipher|connection|graph-api|deauthorize|webhook|env)\.ts$
 full contract: ^contract/src/
-full deploy config: (^|/)wrangler\.jsonc$
+full deploy config: (^|/)cloudflare\.config\.ts$
 full legal identity: ^site/src/site\.ts$
 full privacy policy: ^site/src/pages/privacy-(es|en)\.ts$
 full checks: ^\.github/workflows/

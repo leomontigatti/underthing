@@ -323,7 +323,7 @@ export type DeliveryResult = { ok: true } | { ok: false; reason: string };
 /**
  * What a product's Worker exports for underthing to call, through
  * underthing's service binding to it: a `WorkerEntrypoint` named
- * `ChannelProduct`, the name underthing's `wrangler.jsonc` binds. It stores what it is handed and
+ * `ChannelProduct`, the name underthing's `cloudflare.config.ts` binds. It stores what it is handed and
  * returns; the work that follows runs later, on the product's own time.
  * A kind it does not know is ignored, not refused.
  */

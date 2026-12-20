@@ -45,7 +45,7 @@ Adapted from mirana's `docs/agents/dependency-updates.md`.
      needs a newer Node.
    - pnpm: `packageManager` in `package.json`, then `pnpm install`.
 4. **Validate the whole tree:** `pnpm check`, `pnpm test`, and in `site/`
-   `pnpm build && pnpm check:html`. A wrangler bump changes the channel's
+   `pnpm build && pnpm check:html`. A `cf` bump changes the channel's
    generated runtime types: `pnpm types:generate` in `channel/`, and commit
    `worker-configuration.d.ts` with the bump.
 5. **Fix what breaks, or hold the package back.** A fix is code like any

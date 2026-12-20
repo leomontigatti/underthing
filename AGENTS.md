@@ -53,8 +53,8 @@ rewording the line to dodge the rule.
   documents. Never use "Rubens" (a customer's brand) on the site.
 - **Nothing personal goes on the site without the owner's say-so**: a fact
   `site/src/site.ts` has not settled yet is a TODO there, and ask.
-- **No deploy without a go-ahead in the thread**: `wrangler deploy`, a
-  Worker's secret or route, DNS records, custom domains, Cloudflare Email
+- **No deploy without a go-ahead in the thread**: `cf deploy`, a
+  Worker's secret or domain, DNS records, custom domains, Cloudflare Email
   Routing, a Meta app setting. Each needs its own go-ahead; the channel's
   order is in README.md § The channel. Before any DNS or domain change, read
   `~/.t3/projects/infra/README.md` and `AGENTS.md`. Never touch

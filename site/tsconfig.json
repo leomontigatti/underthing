@@ -12,6 +12,6 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["src", "scripts"],
-  "exclude": ["dist"]
+  "include": ["src", "scripts", "cloudflare.config.ts"],
+  "exclude": ["dist", ".cloudflare"]
 }
