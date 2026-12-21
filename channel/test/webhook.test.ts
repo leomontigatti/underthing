@@ -193,6 +193,52 @@ describe("delivery", () => {
   });
 });
 
+describe("the delivery log", () => {
+  it("logs each stored message and echo by kind and Meta's id, without content", async () => {
+    const info = vi.spyOn(console, "log");
+    const connection = await connectInDirectory();
+    const echo = {
+      from: "15550783881",
+      to: "5493514440000",
+      id: "wamid.Sent",
+      timestamp: "1765000005",
+      type: "text",
+      text: { body: "turno confirmado" },
+    };
+
+    await postWebhook(
+      webhookOf(
+        numberChange(connection, "messages", { messages: [textMessage("wamid.In", "secreto")] }),
+        numberChange(connection, "smb_message_echoes", { message_echoes: [echo] }),
+      ),
+    );
+
+    expect(info.mock.calls).toContainEqual([
+      expect.objectContaining({ kind: "message", whatsappId: "wamid.In" }),
+    ]);
+    expect(info.mock.calls).toContainEqual([
+      expect.objectContaining({ kind: "echo", whatsappId: "wamid.Sent" }),
+    ]);
+    expect(JSON.stringify(info.mock.calls)).not.toMatch(/secreto|turno/);
+    info.mockRestore();
+  });
+
+  it("logs nothing as stored when the product did not store it", async () => {
+    const info = vi.spyOn(console, "log");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const connection = await connectInDirectory("unbound");
+
+    await postWebhook(
+      webhookOf(
+        numberChange(connection, "messages", { messages: [textMessage("wamid.Lost", "hola")] }),
+      ),
+    );
+
+    expect(JSON.stringify(info.mock.calls)).not.toContain("wamid.Lost");
+    vi.restoreAllMocks();
+  });
+});
+
 describe("rejected elements", () => {
   it("rejects an element that does not read, keyed by its field and JSON, and keeps its siblings", async () => {
     const connection = await connectInDirectory();

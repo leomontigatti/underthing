@@ -23,6 +23,12 @@ export function productBinding(env: Cloudflare.Env, product: string): ProductBin
 }
 
 /**
+ * The events traced by Meta's id once stored, so one can be followed from
+ * Meta to the product: one line each, never the history's many.
+ */
+const tracedKinds = new Set<ChannelEvent["kind"]>(["message", "edit", "revoke", "echo", "status"]);
+
+/**
  * Hands `events` to the customer's product and waits for it to store them.
  * Whatever keeps it from storing them (no binding, a refusal, a throw) is a
  * failure, logged without content.
@@ -48,6 +54,16 @@ export async function deliver(
   if (result?.ok !== true) {
     log.error("delivery", "the product did not store the delivery", { product, customerId });
     return { ok: false, reason: "refused" };
+  }
+  for (const event of events) {
+    if (tracedKinds.has(event.kind) && "whatsappId" in event) {
+      log.info("delivery", "stored", {
+        product,
+        customerId,
+        kind: event.kind,
+        whatsappId: event.whatsappId,
+      });
+    }
   }
   return result;
 }
