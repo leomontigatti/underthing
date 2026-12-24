@@ -44,4 +44,4 @@ jobs:
             mkdir -p docs/agents
             git show origin/main:docs/agents/review.md > docs/agents/review.md
           fi
-      - uses: leomontigatti/agent-workflow/actions/review-record@c02d32fa6760317415a810df2a10b5ae26b672ee # v2.4.0
+      - uses: leomontigatti/agent-workflow/actions/review-record@2641439e253eb6ad926a60fe1473ae9340ca0855 # v2.7.0
