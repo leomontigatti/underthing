@@ -105,7 +105,7 @@ chose, so a green tree says too little.
   `typescript`, `@nkzw/oxlint-config`, `@types/node`; `zod`; and the hand pins:
   Node, pnpm, gitleaks, actionlint and zizmor.
 
-A package added to a `package.json` that runs in production joins the list in
+A package added to a `package.json` as part of the stack above joins the list in
 the same PR.
 
 ## What stays by hand
