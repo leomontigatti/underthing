@@ -76,10 +76,11 @@ alone.
 
 1. **Start from `origin/main`**, as step 0 of the run does, then move the
    package to the newest version of the new major that `minimumReleaseAge`
-   allows: `pnpm --filter <workspace> add <package>@<major>` in each workspace
-   that has it (`pnpm add -w` for the root), with `-D` for a dev dependency and
-   `-E` for an exact pin. A hand pin moves in the files step 3 of the run names.
-   When no version is old enough, say so on the issue and stop.
+   allows: `pnpm --filter <workspace> add <package>@<major>` (`@0.<minor>` on
+   `0.x`) in each workspace that has it (`pnpm add -w` for the root), with `-D`
+   for a dev dependency and `-E` for an exact pin. A hand pin moves in the files
+   step 3 of the run names. When no version is old enough, say so on the issue
+   and stop.
 2. **Read every release's notes** between the two versions against this
    repository. For each breaking change, find where the repository uses what
    changed, and fix it.
