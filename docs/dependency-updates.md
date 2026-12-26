@@ -65,11 +65,13 @@ Adapted from mirana's `docs/agents/dependency-updates.md`.
    of <date>`, written by the `pr` skill: what moved (from, to), what was held
    back, the audit's findings and the majors waiting. When nothing moved, no
    PR: the thread's last message carries the audit and the majors. The thread
-   sees the PR through CI and review, and merges it under AGENTS.md's grant.
+   sees the PR through CI and review, and merges it when AGENTS.md's **Merging**
+   bullet allows.
 
 ## What stays by hand
 
-- **A major**, of a package or of a hand pin: its issue (step 7), then a PR of
-  its own whose body reads the release notes against this repo.
+- **A major**, of a package or of a hand pin (on `0.x`, a higher minor is a
+  major): its issue (step 7), then a PR of its own whose body reads the release
+  notes against this repo, and which the owner merges.
 - **A package in `updateConfig.ignoreDependencies`:** its comment says what has
   to happen before it moves again.
