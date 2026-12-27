@@ -49,9 +49,10 @@ pausing the schedule needs the owner's go-ahead.
    it reaches a Worker (`pnpm audit --prod`, which CI gates on) or only the
    tooling. The run adds no `overrides` or `audit.ignore` entry: the owner
    decides those.
-7. **List the majors waiting:** `pnpm outdated -r --format json`; each one no
-   open issue tracks gets an issue titled `Update <package> to <version>`,
-   linking its release notes. § A major's PR bumps it.
+7. **List the majors waiting:** `pnpm outdated -r --format json`, and for each
+   hand pin of step 3 its newest release (Node's newest LTS); each one no open
+   issue tracks gets an issue titled `Update <package> to <version>`, linking
+   its release notes. § A major's PR bumps it.
 8. **Open the PR**, titled `build(deps): update the dependencies for the week
    of <date>`, written by the `pr` skill: what moved (from, to), what was held
    back, the audit's findings and the majors waiting. When nothing moved, no
