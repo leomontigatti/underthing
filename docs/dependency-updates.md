@@ -68,10 +68,50 @@ Adapted from mirana's `docs/agents/dependency-updates.md`.
    sees the PR through CI and review, and merges it when AGENTS.md's **Merging**
    bullet allows.
 
+## A major's PR
+
+For an agent asked to take a major's issue (step 7 of the run). One PR per
+package, with only the packages that must move with it, so a bad major reverts
+alone.
+
+1. **Start from `origin/main`**, as step 0 of the run does, then move the
+   package to the newest version of the new major that `minimumReleaseAge`
+   allows: `pnpm --filter <workspace> add <package>@<major>` (`@0.<minor>` on
+   `0.x`) in each workspace that has it (`pnpm add -w` for the root), with `-D`
+   for a dev dependency and `-E` for an exact pin. A hand pin moves in the files
+   step 3 of the run names. When no version is old enough, say so on the issue
+   and stop.
+2. **Read every release's notes** between the two versions against this
+   repository. For each breaking change, find where the repository uses what
+   changed, and fix it.
+3. **Validate** as step 4 of the run says. A `miniflare` major also needs
+   `pnpm preview` in `site/`, its only use, to serve the pages.
+4. **Open the PR** titled `build(deps): update <package> to <version>`, written
+   by the `pr` skill. Above `## Review`, a `## Release notes` section lists each
+   breaking change, and where it touches this repository (`file:line`, and the
+   fix) or that it does not. The body ends with `Closes #N`. When the tree
+   cannot pass, open no PR: comment on the issue with what breaks and where.
+5. Babysit it, and merge it when the shared merge grant allows; otherwise leave
+   it ready for the owner, and say which line of the grant it fails.
+
+## Kept for the owner
+
+The shared merge grant lets an agent merge a major's PR, but never one that
+moves these by a major. They run in production, or are the stack this project
+chose, so a green tree says too little.
+
+- **The runtime stack**: `cf` and every `@cloudflare/*` package.
+- **The rest of the stack**: `vite-plus`, `vite` and `vitest` (the toolchain);
+  `typescript`, `@nkzw/oxlint-config`, `@types/node`; `zod`; and the hand pins:
+  Node, pnpm, gitleaks, actionlint and zizmor.
+
+A package added to a `package.json` as part of the stack above joins the list in
+the same PR.
+
 ## What stays by hand
 
 - **A major**, of a package or of a hand pin (on `0.x`, a higher minor is a
-  major): its issue (step 7), then a PR of its own whose body reads the release
-  notes against this repo, and which the owner merges.
+  major): its issue (step 7 of the run), then, when an agent is asked to take
+  it, a PR of its own (§ A major's PR).
 - **A package in `updateConfig.ignoreDependencies`:** its comment says what has
   to happen before it moves again.
