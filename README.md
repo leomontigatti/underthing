@@ -47,8 +47,8 @@ tests.
 `core.hooksPath`). gitleaks reads `.gitleaks.toml`; install it from its
 [releases](https://github.com/gitleaks/gitleaks/releases) into `~/.local/bin`.
 Dependabot bumps only the Actions pins; the npm packages and the hand-pinned
-tools move by [docs/dependency-updates.md](docs/dependency-updates.md), a weekly
-T3 task. A Dependabot PR touches `.github/workflows/`, so it merges only once
+tools move by [docs/agents/dependency-updates.md](docs/agents/dependency-updates.md), a
+weekly T3 workflow. A Dependabot PR touches `.github/workflows/`, so it merges only once
 its `## Review` record has the full tier.
 
 ## The site

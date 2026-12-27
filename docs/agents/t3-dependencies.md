@@ -28,19 +28,18 @@ Status of an entry:
   `node_modules`, so `pnpm check`, the git hook and the agent hooks in `.agents/hooks/` find no
   tools.
 
-### scheduled-task-weekly
+### workflow-weekly-update
 
-- **Relies on:** a T3 scheduled task with a `fixed_time` schedule runs on its weekday while the
-  owner's laptop and T3 are up, with no turn active. "Weekly dependency updates" runs Thursdays
-  at 09:00 and is bound to no thread, so each run starts in a new thread, which `t3.json`'s
-  `defaultThreadEnvMode: worktree` puts in its own worktree and branch, set up by the `t3.json`
-  setup script. Nothing relies on the worktree's base commit (the run merges `origin/main`
-  first), nor on a missed run being made up later: the next run updates to the newest versions
-  anyway.
-- **Used by:** [dependency-updates.md](../dependency-updates.md) § The scheduled task
-- **Breaks if:** T3 stops running scheduled tasks unattended, or starts an unbound task's run in
-  the project root instead of a worktree (the run's branch and PR then land in the main
-  checkout). npm packages and the hand pins then stop being bumped, and nothing else says so.
+- **Relies on:** T3 Labs → Workflows is on and runs `~/.t3/workflows/weekly-update.ts`, which updates
+  this project after the ones on stack
+  ([weekly-update.md](https://github.com/leomontigatti/stack/blob/main/docs/weekly-update.md) § The
+  workflow). Its hourly tick makes up a run the laptop slept through, which a `fixed_time` scheduled
+  task does not: the one this replaced lost the week of 2026-12-24. Here it needs an agent's
+  `worktree` workspace from `origin/main` to run `t3.json`'s setup script.
+- **Used by:** [dependency-updates.md](dependency-updates.md)
+- **Breaks if:** Labs workflows are turned off or removed, an `every` tick stops firing after the
+  laptop sleeps, or an agent's worktree no longer gets the setup script. npm packages and the hand
+  pins then stop being bumped, and nothing else says so.
 
 ## Watching
 

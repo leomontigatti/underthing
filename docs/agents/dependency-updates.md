@@ -1,27 +1,17 @@
 # Dependency updates
 
 The npm packages and the tools pinned by hand are bumped by a weekly T3
-scheduled task, not by Dependabot: a bump often needs an edit beside it (a
-checksum, a code fix), and Dependabot can only bump. Dependabot still bumps
-the Actions pins (`.github/dependabot.yml`). This file is the task's procedure;
-the task's prompt only points here, so the procedure is reviewed like code.
-Adapted from mirana's `docs/agents/dependency-updates.md`.
+workflow, not by Dependabot: a bump often needs an edit beside it (a checksum,
+a code fix), and Dependabot can only bump. Dependabot still bumps the Actions
+pins (`.github/dependabot.yml`). This file is the run's procedure, and the
+workflow only orders its sections.
 
-## The scheduled task
+The workflow is the one every project shares: `workflows/weekly-update.ts` in
+[leomontigatti/stack](https://github.com/leomontigatti/stack), whose
+`docs/weekly-update.md` says when it runs and how to follow a run. underthing
+keeps its own versions, so it takes nothing else from stack.
 
-- **Where:** T3 on the owner's laptop, project `underthing`, every Thursday
-  at 09:00 local time (mirana's runs on Wednesday). It runs only while the
-  laptop and T3 are up; a missed week is caught up by the next run, since
-  every run updates to the newest versions. Changing or pausing the
-  schedule needs the owner's go-ahead.
-- **What it does:** each run starts a new thread, and `t3.json`'s
-  `defaultThreadEnvMode: worktree` gives it its own worktree and branch,
-  installed by `t3.json`'s setup script. Its prompt:
-
-  > Update the dependencies by docs/dependency-updates.md § The run. This run
-  > is unattended: there is no user to ask, so make every call yourself.
-
-## The run
+## The week's PR
 
 0. **Start from `origin/main`:** `git fetch origin && git merge --ff-only
    origin/main`, then `pnpm install --frozen-lockfile`.
@@ -50,7 +40,7 @@ Adapted from mirana's `docs/agents/dependency-updates.md`.
    `worker-configuration.d.ts` with the bump.
 5. **Fix what breaks, or hold the package back.** A fix is code like any
    other. A package the run cannot fix goes back to its old version and into
-   `updateConfig.ignoreDependencies` in `pnpm-workspace.yaml`, with a comment:
+   `update.ignoreDeps` in `pnpm-workspace.yaml`, with a comment:
    what breaks, and the issue opened for it. A new lint finding from a lint
    update is fixed in the code, or the package is held back the same way.
 6. **Audit:** `pnpm audit --audit-level high`. The PR names each high or
@@ -60,31 +50,34 @@ Adapted from mirana's `docs/agents/dependency-updates.md`.
    decides those.
 7. **List the majors waiting:** `pnpm outdated -r --format json`; each one no
    open issue tracks gets an issue titled `Update <package> to <version>`,
-   linking its release notes. The run bumps no major.
+   linking its release notes. § A major's PR bumps it.
 8. **Open the PR**, titled `build(deps): update the dependencies for the week
    of <date>`, written by the `pr` skill: what moved (from, to), what was held
    back, the audit's findings and the majors waiting. When nothing moved, no
-   PR: the thread's last message carries the audit and the majors. The thread
-   sees the PR through CI and review, and merges it when AGENTS.md's **Merging**
-   bullet allows.
+   PR: the result carries the audit and the majors. An earlier week's PR still
+   open is replaced: carry over what its review or the owner left on it, then
+   close it with a comment linking the new one.
+9. **Babysit and merge it** when AGENTS.md's **Merging** bullet allows, with
+   every check on the head commit passed and no major in it. In the workflow
+   this is a later step's.
 
 ## A major's PR
 
-For an agent asked to take a major's issue (step 7 of the run). One PR per
-package, with only the packages that must move with it, so a bad major reverts
-alone.
+For each major step 7 of the week's PR lists, once that PR has merged; one whose
+issue already links an open PR is skipped. One PR per package, with only the
+packages that must move with it, so a bad major reverts alone.
 
-1. **Start from `origin/main`**, as step 0 of the run does, then move the
+1. **Start from `origin/main`**, as step 0 of the week's PR does, then move the
    package to the newest version of the new major that `minimumReleaseAge`
    allows: `pnpm --filter <workspace> add <package>@<major>` (`@0.<minor>` on
    `0.x`) in each workspace that has it (`pnpm add -w` for the root), with `-D`
    for a dev dependency and `-E` for an exact pin. A hand pin moves in the files
-   step 3 of the run names. When no version is old enough, say so on the issue
-   and stop.
+   step 3 of the week's PR names. When no version is old enough, skip it until
+   next week.
 2. **Read every release's notes** between the two versions against this
    repository. For each breaking change, find where the repository uses what
    changed, and fix it.
-3. **Validate** as step 4 of the run says. A `miniflare` major also needs
+3. **Validate** as step 4 of the week's PR says. A `miniflare` major also needs
    `pnpm preview` in `site/`, its only use, to serve the pages.
 4. **Open the PR** titled `build(deps): update <package> to <version>`, written
    by the `pr` skill. Above `## Review`, a `## Release notes` section lists each
@@ -110,8 +103,7 @@ the same PR.
 
 ## What stays by hand
 
-- **A major**, of a package or of a hand pin (on `0.x`, a higher minor is a
-  major): its issue (step 7 of the run), then, when an agent is asked to take
-  it, a PR of its own (§ A major's PR).
-- **A package in `updateConfig.ignoreDependencies`:** its comment says what has
+- **The merge of a major the shared merge grant does not allow**, a hand pin's
+  always (on `0.x`, a higher minor is a major): the run brings its PR to ready.
+- **A package in `update.ignoreDeps`:** its comment says what has
   to happen before it moves again.
