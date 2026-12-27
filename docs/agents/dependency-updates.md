@@ -9,7 +9,8 @@ workflow only orders its sections.
 The workflow is the one every project shares: `workflows/weekly-update.ts` in
 [leomontigatti/stack](https://github.com/leomontigatti/stack), whose
 `docs/weekly-update.md` says when it runs and how to follow a run. underthing
-keeps its own versions, so it takes nothing else from stack.
+keeps its own versions, so it takes nothing else from stack. Changing or
+pausing the schedule needs the owner's go-ahead.
 
 ## The week's PR
 
@@ -63,9 +64,10 @@ keeps its own versions, so it takes nothing else from stack.
 
 ## A major's PR
 
-For each major step 7 of the week's PR lists, once that PR has merged; one whose
-issue already links an open PR is skipped. One PR per package, with only the
-packages that must move with it, so a bad major reverts alone.
+For each major step 7 of the week's PR lists, once that PR has merged or when
+there was none; one whose issue already links an open PR is skipped. One PR per
+package, with only the packages that must move with it, so a bad major reverts
+alone.
 
 1. **Start from `origin/main`**, as step 0 of the week's PR does, then move the
    package to the newest version of the new major that `minimumReleaseAge`
