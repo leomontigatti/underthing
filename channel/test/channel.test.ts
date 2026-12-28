@@ -122,7 +122,7 @@ describe("signup of a new number", () => {
     expect(await channel().connection(customerId)).toEqual(connection);
   });
 
-  it("stores the token sealed, and leaves it out of the signup's result", async () => {
+  it("stores the token sealed, and leaves it out of the connection the signup returns", async () => {
     const { customerId, connection } = await connected();
     const stub = connectionOf(env, { product: "fake", customerId });
 
@@ -781,7 +781,7 @@ describe("what the reviews found", () => {
     expect(alarm).toBe(later);
   });
 
-  it("keeps a failed sync pending, and drops one Meta says it never will take", async () => {
+  it("leaves a failed sync pending, and none for one Meta says it never will take", async () => {
     const customer = freshCustomer();
     meta = fakeMeta({
       ...signupRoutes(customer.accountId, customer.phoneNumberId),
