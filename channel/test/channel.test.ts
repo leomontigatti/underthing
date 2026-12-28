@@ -122,7 +122,7 @@ describe("signup of a new number", () => {
     expect(await channel().connection(customerId)).toEqual(connection);
   });
 
-  it("keeps the token sealed, never in a result", async () => {
+  it("stores the token sealed, and leaves it out of the connection the signup returns", async () => {
     const { customerId, connection } = await connected();
     const stub = connectionOf(env, { product: "fake", customerId });
 
@@ -577,7 +577,7 @@ describe("disconnecting", () => {
 });
 
 describe("what the webhook changes in the connection", () => {
-  it("fails it on a partner's removal, before the product hears of it", async () => {
+  it("fails it on a partner's removal, and tells the product", async () => {
     const { customerId, accountId } = await connected();
 
     await postWebhook(
@@ -781,7 +781,7 @@ describe("what the reviews found", () => {
     expect(alarm).toBe(later);
   });
 
-  it("asks for a sync again after a failure, and stops when Meta says it never will", async () => {
+  it("leaves a failed sync pending, and none for one Meta says it never will take", async () => {
     const customer = freshCustomer();
     meta = fakeMeta({
       ...signupRoutes(customer.accountId, customer.phoneNumberId),
@@ -829,7 +829,7 @@ describe("what the reviews found", () => {
     expect(result).toEqual({ ok: false, reason: "numberNotInAccount" });
   });
 
-  it("follows a media redirect only to Meta's hosts, and names the number", async () => {
+  it("refuses a media redirect to a host that is not Meta's, and names the number to Meta", async () => {
     const { customerId, phoneNumberId } = await connected();
     const media = replaceMetaRoutes({
       "GET /779": () => json({ url: "https://lookaside.fbsbx.com/a", mime_type: "image/jpeg" }),

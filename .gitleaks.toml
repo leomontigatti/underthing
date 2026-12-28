@@ -11,3 +11,9 @@ title = "underthing"
 
 [extend]
 useDefault = true
+
+# The expected key of a rejected element in channel/test/webhook.test.ts: the
+# SHA-256 of a made-up message, public by the contract's formula, not a key to anything.
+[[allowlists]]
+description = "A test's expected SHA-256 digest"
+regexes = ['''^7d021c362a20d9a4a6c8045162df4ae231aac51a850992d35e92ea81e088e6be$''']

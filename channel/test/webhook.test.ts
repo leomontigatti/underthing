@@ -1,7 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { rejectedKey } from "../src/webhook-read.ts";
 import { fakeProduct } from "./fake-product.ts";
 import { secretValues } from "./secrets.ts";
 import {
@@ -257,7 +256,8 @@ describe("rejected elements", () => {
       expect.objectContaining({ kind: "message", whatsappId: "wamid.A" }),
       {
         kind: "rejected",
-        key: await rejectedKey("messages", JSON.stringify(broken)),
+        // sha256sum of the contract's `JSON.stringify([field, element])`, taken outside this code.
+        key: "7d021c362a20d9a4a6c8045162df4ae231aac51a850992d35e92ea81e088e6be",
         field: "messages",
         element: JSON.stringify(broken),
         issues: ["timestamp"],
@@ -410,7 +410,7 @@ describe("a user's edits and deletions", () => {
 });
 
 describe("coexistence's echoes", () => {
-  it("reads what the business sent from the app, and its edits and deletions", async () => {
+  it("reads what the business sent from the app, and its deletions", async () => {
     const connection = await connectInDirectory();
     const sent = {
       from: "15550783881",
@@ -830,7 +830,7 @@ describe("edge cases", () => {
     ]);
   });
 
-  it("rejects a list that is not a list, an entry without changes, and Meta's errors about the number", async () => {
+  it("rejects a list that is not a list and Meta's errors about the number, beside an entry without changes", async () => {
     const connection = await connectInDirectory();
     const error = { code: 131060, title: "This message is currently unavailable." };
 
